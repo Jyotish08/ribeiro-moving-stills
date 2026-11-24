@@ -2,9 +2,10 @@ import { useState, useRef } from "react";
 import { Layout } from "@/components/Layout";
 import { getCoverImage } from "@/data/artworks";
 import { useArtworks } from "@/data/artworkStore";
+import { filterByStatus } from "@/data/lineage";
 
 const Index = () => {
-  const artworksByDate = useArtworks();
+  const artworksByDate = filterByStatus(useArtworks(), "piece");
   const [mousePosition, setMousePosition] = useState({ x: 0, y: 0 });
   const containerRef = useRef<HTMLDivElement>(null);
 

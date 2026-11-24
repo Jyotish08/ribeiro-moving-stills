@@ -2,11 +2,12 @@ import { useState } from "react";
 import { Upload, Mic, X, ChevronDown } from "lucide-react";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Button } from "@/components/ui/button";
 import { VoiceRecorder, type RecordedTake } from "./VoiceRecorder";
 import { MediumBadge } from "./MediumBadge";
 import { cn } from "@/lib/utils";
-import { formatDuration, type Medium, type MediaPreview } from "@/data/artworks";
-import { addArtwork, PRESET_COVERS, presetRef, type PresetCoverId, type NewArtworkInput } from "@/data/artworkStore";
+import { formatDuration, type Artwork, type Medium, type MediaPreview } from "@/data/artworks";
+import { addArtwork, canCreateEntry, PRESET_COVERS, presetRef, type PresetCoverId, type NewArtworkInput } from "@/data/artworkStore";
 import { MAX_VIDEO_BYTES, blobToDataUrl, imageFileToDataUrl, normalizeLiveUrl, videoPosterDataUrl } from "@/lib/media";
 
 const MEDIUMS: Medium[] = ["ai-image", "ai-video", "traditional-digital", "web-ui"];
@@ -20,12 +21,18 @@ interface NewEntrySheetProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onCreated?: (id: string) => void;
+  initialStatus?: "piece" | "spark";
+  parent?: Artwork;
 }
 
 const fieldCls =
   "w-full bg-transparent border-b border-separator py-2 text-base text-foreground placeholder:text-muted-foreground/60 focus:outline-none focus:border-accent transition-colors";
 
-export function NewEntrySheet({ open, onOpenChange, onCreated }: NewEntrySheetProps) {
+export function NewEntrySheet({ open, onOpenChange, onCreated, initialStatus = "piece", parent }: NewEntrySheetProps) {
+  const [status, setStatus] = useState<"piece" | "spark">(initialStatus);
+  const [branchNote, setBranchNote] = useState("");
+  const [hasMedia, setHasMedia] = useState(false);
+  const isSpark = status === "spark";
   const [title, setTitle] = useState("");
   const [medium, setMedium] = useState<Medium>("ai-image");
   const [eraLabel, setEraLabel] = useState("");
@@ -45,6 +52,9 @@ export function NewEntrySheet({ open, onOpenChange, onCreated }: NewEntrySheetPr
   const [recipeWorkflow, setRecipeWorkflow] = useState("");
 
   const reset = () => {
+    setStatus(initialStatus);
+    setBranchNote("");
+    setHasMedia(false);
     setTitle("");
     setMedium("ai-image");
     setEraLabel("");
@@ -78,6 +88,7 @@ export function NewEntrySheet({ open, onOpenChange, onCreated }: NewEntrySheetPr
       } else {
         throw new Error("Please choose an image or a video file.");
       }
+      setHasMedia(true);
     } catch (e) {
       setMediaError((e as Error).message);
     } finally {
@@ -85,22 +96,26 @@ export function NewEntrySheet({ open, onOpenChange, onCreated }: NewEntrySheetPr
     }
   };
 
-  const normalizedLiveUrl = medium === "web-ui" ? normalizeLiveUrl(liveUrl) : null;
-  const liveUrlInvalid = medium === "web-ui" && liveUrl.trim() !== "" && !normalizedLiveUrl;
-  const canSubmit = title.trim() && eraLabel.trim() && emotionTag.trim() && drive.trim() && !mediaBusy && !liveUrlInvalid && !saving;
+  const normalizedLiveUrl = medium === "web-ui" || isSpark ? normalizeLiveUrl(liveUrl) : null;
+  const liveUrlInvalid = (medium === "web-ui" || isSpark) && liveUrl.trim() !== "" && !normalizedLiveUrl;
+  const canSubmit = canCreateEntry({ status, title, audioUrl: take?.audioUrl ?? null, eraLabel, emotionTag, initialDriveNote: drive }) && !mediaBusy && !liveUrlInvalid && !saving;
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!canSubmit) return;
     const alt = `${title.trim()} — ${medium.replace("-", " ")} piece`;
     const mediaPreview: MediaPreview =
-      media.kind === "preset"
+      isSpark && !hasMedia
+        ? { kind: "image", src: "/placeholder.svg", alt: "Spark without a rough image" }
+        : media.kind === "preset"
         ? { kind: "image", src: presetRef(media.id), alt }
         : media.kind === "image"
           ? { kind: "image", src: media.src, alt }
           : { kind: "video", src: media.src, poster: media.poster, alt };
     const now = new Date().toISOString();
     const input: NewArtworkInput = {
+      status,
+      ...(parent ? { parentId: parent.id, branchNote: branchNote.trim() || undefined } : {}),
       title: title.trim(),
       medium,
       eraLabel: eraLabel.trim(),
@@ -130,20 +145,27 @@ export function NewEntrySheet({ open, onOpenChange, onCreated }: NewEntrySheetPr
     }
   };
 
-  const previewSrc = media.kind === "preset" ? PRESET_COVERS[media.id].src : media.kind === "image" ? media.src : media.poster;
+  const previewSrc = isSpark && !hasMedia ? "/placeholder.svg" : media.kind === "preset" ? PRESET_COVERS[media.id].src : media.kind === "image" ? media.src : media.poster;
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent side="right" className="w-full sm:max-w-xl overflow-y-auto border-separator p-6 md:p-10">
         <SheetHeader className="text-left space-y-3 mb-8">
           <p className="text-label">New entry</p>
-          <SheetTitle className="font-display text-3xl md:text-4xl font-bold tracking-tight">Add a piece</SheetTitle>
+          <SheetTitle className="font-display text-3xl md:text-4xl font-bold tracking-tight">{parent ? "New direction" : isSpark ? "Keep a Spark" : "Add a piece"}</SheetTitle>
           <SheetDescription>Saved in this browser. Record the memo now, while the feeling is still fresh.</SheetDescription>
         </SheetHeader>
 
         <form onSubmit={submit} className="space-y-8">
+          <div className="flex border-b border-separator" role="radiogroup" aria-label="Entry type">
+            {(["piece", "spark"] as const).map((value) => <Button key={value} type="button" variant="ghost" role="radio" aria-checked={status === value} onClick={() => setStatus(value)} className={cn("flex-1 rounded-none border-b-2 text-xs uppercase tracking-widest whitespace-normal h-auto min-h-11", status === value ? "border-accent text-foreground" : "border-transparent text-muted-foreground")}>{value === "piece" ? "Finished Piece" : "Dormant Spark"}</Button>)}
+          </div>
+          {parent && <div className="border-l-2 border-accent pl-4 space-y-4">
+            <p className="text-sm text-muted-foreground">From <span className="text-foreground">{parent.title}</span></p>
+            <Field label="Why this direction? (optional)" htmlFor="ne-branch-note"><input id="ne-branch-note" className={fieldCls} value={branchNote} onChange={(e) => setBranchNote(e.target.value)} placeholder="What made you follow a different thread?" /></Field>
+          </div>}
           <Field label="Title" htmlFor="ne-title">
-            <input id="ne-title" className={fieldCls} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Untitled (for now)" required />
+            <input id="ne-title" className={fieldCls} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Untitled (for now)" required={!isSpark} />
           </Field>
 
           <fieldset className="space-y-3">
@@ -169,10 +191,10 @@ export function NewEntrySheet({ open, onOpenChange, onCreated }: NewEntrySheetPr
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-8">
             <Field label="Era" htmlFor="ne-era">
-              <input id="ne-era" className={fieldCls} value={eraLabel} onChange={(e) => setEraLabel(e.target.value)} placeholder="e.g. Winter Reset" required />
+              <input id="ne-era" className={fieldCls} value={eraLabel} onChange={(e) => setEraLabel(e.target.value)} placeholder={isSpark ? "Optional" : "e.g. Winter Reset"} required={!isSpark} />
             </Field>
             <Field label="Feeling" htmlFor="ne-emotion">
-              <input id="ne-emotion" className={fieldCls} value={emotionTag} onChange={(e) => setEmotionTag(e.target.value)} placeholder="One word" required />
+              <input id="ne-emotion" className={fieldCls} value={emotionTag} onChange={(e) => setEmotionTag(e.target.value)} placeholder={isSpark ? "Optional" : "One word"} required={!isSpark} />
             </Field>
           </div>
 
@@ -184,12 +206,12 @@ export function NewEntrySheet({ open, onOpenChange, onCreated }: NewEntrySheetPr
               value={drive}
               onChange={(e) => setDrive(e.target.value)}
               placeholder="What made you start this, in your own words?"
-              required
+              required={!isSpark}
             />
           </Field>
 
           <div className="space-y-3">
-            <p className="text-label">The work</p>
+            <p className="text-label">{isSpark ? "Rough image (optional)" : "The work"}</p>
             <div className="flex gap-4 items-start">
               <div className="w-24 aspect-[3/4] shrink-0 overflow-hidden bg-muted">
                 <img src={previewSrc} alt="" className="w-full h-full object-cover" />
@@ -211,7 +233,7 @@ export function NewEntrySheet({ open, onOpenChange, onCreated }: NewEntrySheetPr
                 {media.kind !== "preset" && (
                   <p className="text-sm text-muted-foreground truncate flex items-center gap-2">
                     {media.name}
-                    <button type="button" aria-label="Remove file" onClick={() => setMedia({ kind: "preset", id: "digital-cat" })} className="hover-highlight">
+                    <button type="button" aria-label="Remove file" onClick={() => { setMedia({ kind: "preset", id: "digital-cat" }); setHasMedia(false); }} className="hover-highlight">
                       <X size={14} />
                     </button>
                   </p>
@@ -228,12 +250,12 @@ export function NewEntrySheet({ open, onOpenChange, onCreated }: NewEntrySheetPr
                 <button
                   key={pid}
                   type="button"
-                  onClick={() => setMedia({ kind: "preset", id: pid })}
+                  onClick={() => { setMedia({ kind: "preset", id: pid }); setHasMedia(true); }}
                   aria-label={`Use cover: ${PRESET_COVERS[pid].label}`}
-                  aria-pressed={media.kind === "preset" && media.id === pid}
+                  aria-pressed={(!isSpark || hasMedia) && media.kind === "preset" && media.id === pid}
                   className={cn(
                     "w-12 h-16 overflow-hidden border-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                    media.kind === "preset" && media.id === pid ? "border-accent" : "border-transparent opacity-60 hover:opacity-100",
+                    (!isSpark || hasMedia) && media.kind === "preset" && media.id === pid ? "border-accent" : "border-transparent opacity-60 hover:opacity-100",
                   )}
                 >
                   <img src={PRESET_COVERS[pid].src} alt="" className="w-full h-full object-cover" />
@@ -242,8 +264,8 @@ export function NewEntrySheet({ open, onOpenChange, onCreated }: NewEntrySheetPr
             </div>
           </div>
 
-          {medium === "web-ui" && (
-            <Field label="Live URL" htmlFor="ne-live-url">
+          {(medium === "web-ui" || isSpark) && (
+            <Field label={isSpark ? "Rough link (optional)" : "Live URL"} htmlFor="ne-live-url">
               <input
                 id="ne-live-url"
                 type="text"
@@ -313,16 +335,16 @@ export function NewEntrySheet({ open, onOpenChange, onCreated }: NewEntrySheetPr
           {error && <p className="text-sm text-destructive">{error}</p>}
 
           <div className="flex items-center gap-6 border-t border-separator pt-8">
-            <button
+            <Button
               type="submit"
               disabled={!canSubmit}
               className="bg-accent text-accent-foreground px-6 py-3 text-xs uppercase tracking-widest transition-opacity disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
             >
-              {saving ? "Saving…" : "Add to portfolio"}
-            </button>
-            <button type="button" onClick={() => onOpenChange(false)} className="text-xs uppercase tracking-widest text-muted-foreground hover-highlight">
+              {saving ? "Saving…" : isSpark ? "Save Spark" : "Add to portfolio"}
+            </Button>
+            <Button type="button" variant="ghost" onClick={() => onOpenChange(false)} className="text-xs uppercase tracking-widest text-muted-foreground hover-highlight">
               Cancel
-            </button>
+            </Button>
           </div>
         </form>
       </SheetContent>

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useParams, Navigate, Link } from "react-router-dom";
+import { useParams, Navigate, Link, useNavigate } from "react-router-dom";
 import { ArrowLeft, Mic, MessageCircleReply } from "lucide-react";
 import { Layout } from "@/components/Layout";
 import { MediumBadge } from "@/components/MediumBadge";
@@ -8,12 +8,17 @@ import { VoiceMemoPlayer } from "@/components/VoiceMemoPlayer";
 import { VoiceRecorder, type RecordedTake } from "@/components/VoiceRecorder";
 import { RevisitTimeline } from "@/components/RevisitTimeline";
 import { AiRecipeDrawer, hasRecipe } from "@/components/AiRecipeDrawer";
+import { NewEntrySheet } from "@/components/NewEntrySheet";
+import { LineageStrip } from "@/components/LineageStrip";
 import { MEDIUM_LABELS, formatArtworkDate } from "@/data/artworks";
-import { addRevisitMemo, attachVoiceMemo, useArtwork, useStoreReady } from "@/data/artworkStore";
+import { addRevisitMemo, attachVoiceMemo, useArtwork, useArtworks, useStoreReady } from "@/data/artworkStore";
 
 const Project = () => {
   const { id } = useParams();
   const artwork = useArtwork(id);
+  const all = useArtworks();
+  const navigate = useNavigate();
+  const [branchOpen, setBranchOpen] = useState(false);
   const ready = useStoreReady();
   const [recorder, setRecorder] = useState<null | "original" | "revisit">(null);
   const [saving, setSaving] = useState(false);
@@ -22,6 +27,7 @@ const Project = () => {
   useEffect(() => {
     setRecorder(null);
     setSaveError(null);
+    setBranchOpen(false);
   }, [id]);
 
   if (!artwork) {
@@ -73,7 +79,7 @@ const Project = () => {
   return (
     <Layout noPadding headerRevealMode showEchelonFooter>
       {/* Hero - Full Screen */}
-      <section className="relative h-screen overflow-hidden">
+      <section className="relative h-[85svh] min-h-[360px] overflow-hidden">
         <MediaPreview preview={mediaPreview} mode="background" />
         <div className="absolute inset-0 bg-background/50" />
 
@@ -89,11 +95,12 @@ const Project = () => {
               <p className="text-xs md:text-sm uppercase tracking-widest text-foreground">{eraLabel}</p>
               <p className="text-label">{formatArtworkDate(dateCreated, "long")}</p>
             </div>
-            <div className="flex gap-2 text-foreground/80">
+            <div className="flex flex-wrap gap-2 text-foreground/80">
+              {artwork.status === "spark" && <span className="text-label border border-current px-2.5 py-1">Dormant Spark</span>}
               <MediumBadge medium={medium} />
-              <span className="text-[10px] md:text-xs uppercase tracking-widest px-2.5 py-1 border border-current">
+              {emotionTag && <span className="text-[10px] md:text-xs uppercase tracking-widest px-2.5 py-1 border border-current">
                 {emotionTag}
-              </span>
+              </span>}
             </div>
           </div>
         </div>
@@ -113,9 +120,9 @@ const Project = () => {
           </div>
 
           <div className="md:col-span-2 space-y-8">
-            <blockquote className="font-serif text-2xl md:text-3xl leading-snug text-foreground">
+            {initialDriveNote && <blockquote className="font-serif text-2xl md:text-3xl leading-snug text-foreground">
               “{initialDriveNote}”
-            </blockquote>
+            </blockquote>}
 
             {/* The original memo is never replaced once it exists. */}
             {recorder === "original" ? (
@@ -146,6 +153,8 @@ const Project = () => {
         </div>
       </section>
 
+      <LineageStrip key={`lineage-${artwork.id}`} artwork={artwork} all={all} onBranch={() => setBranchOpen(true)} />
+
       {/* Details */}
       <section className="container-wide pb-16 md:pb-24">
         <dl className="grid grid-cols-2 md:grid-cols-5 gap-8 border-t border-separator pt-10">
@@ -159,11 +168,11 @@ const Project = () => {
           </div>
           <div>
             <dt className="text-label mb-2">Era</dt>
-            <dd>{eraLabel}</dd>
+            <dd>{eraLabel || "—"}</dd>
           </div>
           <div>
             <dt className="text-label mb-2">Feeling</dt>
-            <dd>{emotionTag}</dd>
+            <dd>{emotionTag || "—"}</dd>
           </div>
           {tools && tools.length > 0 && (
             <div className="col-span-2 md:col-span-1">
@@ -186,6 +195,7 @@ const Project = () => {
       {/* The Work */}
       <section className="container-wide pb-24 animate-fade-in-up">
         <MediaPreview preview={mediaPreview} liveUrl={medium === "web-ui" ? liveUrl : undefined} title={title} />
+        {artwork.status === "spark" && liveUrl && medium !== "web-ui" && <a href={liveUrl} target="_blank" rel="noopener noreferrer" className="inline-block mt-4 text-sm text-muted-foreground hover-highlight break-all">{liveUrl}</a>}
       </section>
 
       {/* Retrospective — written later, kept separate from the memo */}
@@ -215,6 +225,7 @@ const Project = () => {
           <span>Back to projects</span>
         </Link>
       </section>
+      <NewEntrySheet key={`entry-${artwork.id}`} open={branchOpen} onOpenChange={setBranchOpen} parent={artwork} onCreated={(createdId) => navigate(`/work/${createdId}`)} />
     </Layout>
   );
 };

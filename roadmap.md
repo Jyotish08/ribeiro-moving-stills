@@ -7,3 +7,10 @@
 - [x] 4. Craft / AI Recipe: collapsible form section + closed-by-default drawer on project page
 - [x] 5. Filters (Medium / Era / Feeling) + "Play memos in view" sticky mini-player
 - [x] Tests extended and passing
+
+# Roadmap — Idea-to-Branch
+
+- [x] Backward-compatible Spark and lineage fields, pure helpers, and tests
+- [x] Separate Works / Sparks shelves and lightweight Spark creation
+- [x] Pre-linked branching, lineage strip, and direction comparison
+- [x] Full test suite and browser verification

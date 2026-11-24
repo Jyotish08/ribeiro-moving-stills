@@ -64,6 +64,11 @@ export interface AiRecipe {
 
 export interface Artwork {
   id: string;
+  /** Older entries without a status are finished pieces. */
+  status?: "piece" | "spark";
+  parentId?: string;
+  /** Why this direction grew from its parent. */
+  branchNote?: string;
   title: string;
   /** ISO date (YYYY-MM-DD). */
   dateCreated: string;
@@ -124,6 +129,8 @@ export const artworks: Artwork[] = [
   },
   {
     id: "tidal-memory",
+    parentId: "static-bloom",
+    branchNote: "What if that restless still image could soften into movement?",
     title: "Tidal Memory",
     dateCreated: "2025-06-02",
     eraLabel: "Summer Break Drift",
@@ -180,6 +187,8 @@ export const artworks: Artwork[] = [
   },
   {
     id: "moodboard-os",
+    parentId: "static-bloom",
+    branchNote: "Turn the late-night colour experiments into a place to collect new sparks.",
     title: "Moodboard OS",
     dateCreated: "2025-09-10",
     eraLabel: "First Semester Build",

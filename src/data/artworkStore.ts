@@ -328,13 +328,22 @@ async function commit(next: StoredState) {
 
 export type NewArtworkInput = Omit<Artwork, "id" | "dateCreated"> & { dateCreated?: string };
 
+/** Sparks need a title or original memo; finished pieces retain their required context. */
+export function canCreateEntry(input: Pick<NewArtworkInput, "status" | "title" | "audioUrl" | "eraLabel" | "emotionTag" | "initialDriveNote">): boolean {
+  if (input.status === "spark") return Boolean(input.title.trim() || input.audioUrl);
+  return Boolean(input.title.trim() && input.eraLabel.trim() && input.emotionTag.trim() && input.initialDriveNote.trim());
+}
+
 export async function addArtwork(input: NewArtworkInput): Promise<Artwork> {
   await hydrated;
-  const base = slugify(input.title);
+  if (!canCreateEntry(input)) throw new Error("Add a title or memo for a Spark, or fill in the piece's title, era, feeling and initial drive.");
+  if (input.parentId && !merged.some((a) => a.id === input.parentId)) throw new Error("The root for this direction no longer exists.");
+  const title = input.title.trim() || "Untitled Spark";
+  const base = slugify(title);
   const taken = new Set(merged.map((a) => a.id));
   let id = base;
   for (let n = 2; taken.has(id); n++) id = `${base}-${n}`;
-  const artwork: Artwork = { ...input, id, dateCreated: input.dateCreated ?? todayISODate() };
+  const artwork: Artwork = { ...input, title, id, dateCreated: input.dateCreated ?? todayISODate() };
   await commit({ ...state, entries: [artwork, ...state.entries] });
   return artwork;
 }

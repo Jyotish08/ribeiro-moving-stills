@@ -7,3 +7,5 @@
 - `mediaPreview` is a discriminated union (image | video | interactive-ui); interactive UI pieces are React components registered by id in `MediaPreview.tsx`. A Web/UI piece's optional `liveUrl` is embedded by `LiveSiteFrame` with `mediaPreview` as the fallback, because many sites block iframes.
 - The in-the-moment voice memo (`audioUrl` + `audioMeta`), later `revisitMemos`, and written `retrospectiveNotes` are separate fields shown in separate sections; the original memo can only be attached when missing, never replaced.
 - Sample memo audio lives in `public/audio/`, sample video in `public/video/`.
+- Creative lineage uses optional status, parentId and branchNote on the existing flat Artwork records; cycle-safe pure helpers in `lineage.ts` drive separate shelves and bounded comparisons, keeping archives backward-compatible without a canvas.
+- New entry validation is shared by the form and store through `canCreateEntry`, so lightweight Sparks and complete pieces follow the same rules at both entry points.

@@ -5,6 +5,7 @@ import {
   EMPTY_STATE,
   OriginalMemoLockedError,
   buildArchive,
+  canCreateEntry,
   hasLocalChanges,
   mergeArtworks,
   mergeImported,
@@ -52,6 +53,36 @@ describe("mergeArtworks", () => {
     const piece = mergeArtworks(artworks, state).find((a) => a.id === "chromatic-burst")!;
     expect(piece.audioUrl).toBe("data:audio/webm;base64,AAAA");
     expect(piece.audioMeta.durationSeconds).toBe(7);
+  });
+});
+
+describe("Spark and branch lifecycle", () => {
+  const spark = { ...entry, status: "spark" as const, parentId: "static-bloom", branchNote: "Try a quieter direction", eraLabel: "", emotionTag: "", initialDriveNote: "" };
+
+  it("accepts a title-only Spark without era, feeling, drive or recipe", () => {
+    expect(canCreateEntry(spark)).toBe(true);
+  });
+  it("accepts a memo-only Spark without a title", () => {
+    expect(canCreateEntry({ ...spark, title: "", audioUrl: "/audio/static-bloom.mp3" })).toBe(true);
+  });
+  it("rejects a Spark with neither title nor memo even if it has a rough link", () => {
+    const linkOnly = { ...spark, title: "  ", liveUrl: "https://example.com" };
+    expect(canCreateEntry(linkOnly)).toBe(false);
+  });
+  it("keeps finished pieces' required context", () => {
+    expect(canCreateEntry({ ...spark, status: "piece" })).toBe(false);
+    expect(canCreateEntry({ ...entry, status: "piece" })).toBe(true);
+  });
+  it("preserves Spark status and branch fields through store merge and archive restore", () => {
+    const state: StoredState = { entries: [spark], memos: {}, revisits: {} };
+    const restored = parseArchive(JSON.stringify(buildArchive(state)));
+    expect(restored.entries[0]).toMatchObject({ status: "spark", parentId: "static-bloom", branchNote: "Try a quieter direction" });
+    expect(mergeArtworks(artworks, restored).find((a) => a.id === spark.id)).toMatchObject({ status: "spark", parentId: "static-bloom", branchNote: "Try a quieter direction" });
+  });
+  it("an import cannot change an existing Spark into a piece or rewrite its root", () => {
+    const current: StoredState = { entries: [spark], memos: {}, revisits: {} };
+    const incoming: StoredState = { entries: [{ ...spark, status: "piece", parentId: "moodboard-os", branchNote: "Changed" }], memos: {}, revisits: {} };
+    expect(mergeImported(current, incoming).state.entries[0]).toMatchObject({ status: "spark", parentId: "static-bloom", branchNote: "Try a quieter direction" });
   });
 });
 
