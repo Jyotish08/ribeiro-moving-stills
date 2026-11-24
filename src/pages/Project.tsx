@@ -1,14 +1,24 @@
+import { useEffect, useState } from "react";
 import { useParams, Navigate, Link } from "react-router-dom";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, Mic } from "lucide-react";
 import { Layout } from "@/components/Layout";
 import { MediumBadge } from "@/components/MediumBadge";
 import { MediaPreview } from "@/components/MediaPreview";
 import { VoiceMemoPlayer } from "@/components/VoiceMemoPlayer";
-import { MEDIUM_LABELS, formatArtworkDate, getArtworkById } from "@/data/artworks";
+import { VoiceRecorder, type RecordedTake } from "@/components/VoiceRecorder";
+import { MEDIUM_LABELS, formatArtworkDate } from "@/data/artworks";
+import { attachVoiceMemo, useArtwork } from "@/data/artworkStore";
 
 const Project = () => {
   const { id } = useParams();
-  const artwork = getArtworkById(id);
+  const artwork = useArtwork(id);
+  const [recording, setRecording] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setRecording(false);
+    setSaveError(null);
+  }, [id]);
 
   if (!artwork) {
     return <Navigate to="/work" replace />;
@@ -74,7 +84,50 @@ const Project = () => {
             <blockquote className="font-serif text-2xl md:text-3xl leading-snug text-foreground">
               “{initialDriveNote}”
             </blockquote>
-            <VoiceMemoPlayer seed={artwork.id} audioUrl={audioUrl} audioMeta={audioMeta} />
+            {recording ? (
+              <div className="space-y-3">
+                <p className="text-label">{audioUrl ? "Re-record voice memo" : "Attach a voice memo"}</p>
+                <VoiceRecorder
+                  confirmLabel="Save memo"
+                  onCancel={() => {
+                    setRecording(false);
+                    setSaveError(null);
+                  }}
+                  onConfirm={(take: RecordedTake) => {
+                    try {
+                      attachVoiceMemo(artwork.id, {
+                        audioUrl: take.audioUrl,
+                        audioMeta: {
+                          durationSeconds: take.durationSeconds,
+                          recordedAt: take.recordedAt,
+                          recordedOn: "Browser recording",
+                        },
+                      });
+                      setSaveError(null);
+                      setRecording(false);
+                    } catch (e) {
+                      setSaveError((e as Error).message);
+                    }
+                  }}
+                />
+                {audioUrl && (
+                  <p className="text-xs text-muted-foreground">Saving replaces the current memo on this device.</p>
+                )}
+                {saveError && <p className="text-sm text-destructive">{saveError}</p>}
+              </div>
+            ) : (
+              <div className="space-y-4">
+                <VoiceMemoPlayer seed={artwork.id} audioUrl={audioUrl} audioMeta={audioMeta} />
+                <button
+                  type="button"
+                  onClick={() => setRecording(true)}
+                  className="inline-flex items-center gap-2 text-xs uppercase tracking-widest text-foreground hover-highlight focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <Mic size={14} aria-hidden />
+                  {audioUrl ? "Re-record / Attach voice note" : "Record a voice memo now"}
+                </button>
+              </div>
+            )}
           </div>
         </div>
       </section>
