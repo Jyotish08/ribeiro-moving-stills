@@ -1,26 +1,32 @@
 import { useEffect, useState } from "react";
 import { useParams, Navigate, Link } from "react-router-dom";
-import { ArrowLeft, Mic } from "lucide-react";
+import { ArrowLeft, Mic, MessageCircleReply } from "lucide-react";
 import { Layout } from "@/components/Layout";
 import { MediumBadge } from "@/components/MediumBadge";
 import { MediaPreview } from "@/components/MediaPreview";
 import { VoiceMemoPlayer } from "@/components/VoiceMemoPlayer";
 import { VoiceRecorder, type RecordedTake } from "@/components/VoiceRecorder";
+import { RevisitTimeline } from "@/components/RevisitTimeline";
+import { AiRecipeDrawer, hasRecipe } from "@/components/AiRecipeDrawer";
 import { MEDIUM_LABELS, formatArtworkDate } from "@/data/artworks";
-import { attachVoiceMemo, useArtwork } from "@/data/artworkStore";
+import { addRevisitMemo, attachVoiceMemo, useArtwork, useStoreReady } from "@/data/artworkStore";
 
 const Project = () => {
   const { id } = useParams();
   const artwork = useArtwork(id);
-  const [recording, setRecording] = useState(false);
+  const ready = useStoreReady();
+  const [recorder, setRecorder] = useState<null | "original" | "revisit">(null);
+  const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
 
   useEffect(() => {
-    setRecording(false);
+    setRecorder(null);
     setSaveError(null);
   }, [id]);
 
   if (!artwork) {
+    // Saved pieces load a moment after the page; wait before deciding the piece doesn't exist.
+    if (!ready) return <Layout noPadding><div className="h-screen" aria-busy="true" /></Layout>;
     return <Navigate to="/work" replace />;
   }
 
@@ -36,7 +42,33 @@ const Project = () => {
     mediaPreview,
     tools,
     retrospectiveNotes,
+    revisitMemos,
+    liveUrl,
+    aiRecipe,
   } = artwork;
+
+  const save = async (take: RecordedTake) => {
+    setSaving(true);
+    try {
+      if (recorder === "original") {
+        await attachVoiceMemo(artwork.id, {
+          audioUrl: take.audioUrl,
+          audioMeta: { durationSeconds: take.durationSeconds, recordedAt: take.recordedAt, recordedOn: "Browser recording" },
+        });
+      } else {
+        await addRevisitMemo(artwork.id, take);
+      }
+      setSaveError(null);
+      setRecorder(null);
+    } catch (e) {
+      setSaveError((e as Error).message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const actionCls =
+    "inline-flex items-center gap-2 text-xs uppercase tracking-widest text-foreground hover-highlight focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
   return (
     <Layout noPadding headerRevealMode showEchelonFooter>
@@ -84,49 +116,31 @@ const Project = () => {
             <blockquote className="font-serif text-2xl md:text-3xl leading-snug text-foreground">
               “{initialDriveNote}”
             </blockquote>
-            {recording ? (
-              <div className="space-y-3">
-                <p className="text-label">{audioUrl ? "Re-record voice memo" : "Attach a voice memo"}</p>
-                <VoiceRecorder
-                  confirmLabel="Save memo"
-                  onCancel={() => {
-                    setRecording(false);
-                    setSaveError(null);
-                  }}
-                  onConfirm={(take: RecordedTake) => {
-                    try {
-                      attachVoiceMemo(artwork.id, {
-                        audioUrl: take.audioUrl,
-                        audioMeta: {
-                          durationSeconds: take.durationSeconds,
-                          recordedAt: take.recordedAt,
-                          recordedOn: "Browser recording",
-                        },
-                      });
-                      setSaveError(null);
-                      setRecording(false);
-                    } catch (e) {
-                      setSaveError((e as Error).message);
-                    }
-                  }}
-                />
-                {audioUrl && (
-                  <p className="text-xs text-muted-foreground">Saving replaces the current memo on this device.</p>
-                )}
-                {saveError && <p className="text-sm text-destructive">{saveError}</p>}
-              </div>
+
+            {/* The original memo is never replaced once it exists. */}
+            {recorder === "original" ? (
+              <RecorderPanel heading="Attach the original memo" saving={saving} error={saveError} onCancel={() => { setRecorder(null); setSaveError(null); }} onConfirm={save} confirmLabel="Save memo" />
             ) : (
-              <div className="space-y-4">
-                <VoiceMemoPlayer seed={artwork.id} audioUrl={audioUrl} audioMeta={audioMeta} />
-                <button
-                  type="button"
-                  onClick={() => setRecording(true)}
-                  className="inline-flex items-center gap-2 text-xs uppercase tracking-widest text-foreground hover-highlight focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                  <Mic size={14} aria-hidden />
-                  {audioUrl ? "Re-record / Attach voice note" : "Record a voice memo now"}
-                </button>
-              </div>
+              <VoiceMemoPlayer seed={artwork.id} audioUrl={audioUrl} audioMeta={audioMeta} />
+            )}
+
+            {revisitMemos && revisitMemos.length > 0 && <RevisitTimeline revisits={revisitMemos} />}
+
+            {recorder === "revisit" ? (
+              <RecorderPanel heading="Record a revisit note" hint="Talk to the version of you who made this. It's added below the original — nothing is replaced." saving={saving} error={saveError} onCancel={() => { setRecorder(null); setSaveError(null); }} onConfirm={save} confirmLabel="Save revisit note" />
+            ) : (
+              recorder === null && (
+                <div className="flex flex-wrap gap-x-8 gap-y-3">
+                  <button type="button" onClick={() => setRecorder("revisit")} className={actionCls}>
+                    <MessageCircleReply size={14} aria-hidden /> Record a revisit note
+                  </button>
+                  {!audioUrl && (
+                    <button type="button" onClick={() => setRecorder("original")} className={actionCls}>
+                      <Mic size={14} aria-hidden /> Attach the original memo
+                    </button>
+                  )}
+                </div>
+              )
             )}
           </div>
         </div>
@@ -162,11 +176,16 @@ const Project = () => {
             </div>
           )}
         </dl>
+        {hasRecipe(aiRecipe) && (
+          <div className="mt-10 border-t border-separator">
+            <AiRecipeDrawer recipe={aiRecipe} />
+          </div>
+        )}
       </section>
 
       {/* The Work */}
       <section className="container-wide pb-24 animate-fade-in-up">
-        <MediaPreview preview={mediaPreview} />
+        <MediaPreview preview={mediaPreview} liveUrl={medium === "web-ui" ? liveUrl : undefined} title={title} />
       </section>
 
       {/* Retrospective — written later, kept separate from the memo */}
@@ -199,5 +218,26 @@ const Project = () => {
     </Layout>
   );
 };
+
+interface RecorderPanelProps {
+  heading: string;
+  hint?: string;
+  confirmLabel: string;
+  saving: boolean;
+  error: string | null;
+  onConfirm: (take: RecordedTake) => void;
+  onCancel: () => void;
+}
+
+function RecorderPanel({ heading, hint, confirmLabel, saving, error, onConfirm, onCancel }: RecorderPanelProps) {
+  return (
+    <div className="space-y-3">
+      <p className="text-label">{heading}</p>
+      {hint && <p className="text-sm text-muted-foreground">{hint}</p>}
+      <VoiceRecorder confirmLabel={saving ? "Saving…" : confirmLabel} onCancel={onCancel} onConfirm={(t) => !saving && onConfirm(t)} />
+      {error && <p className="text-sm text-destructive">{error}</p>}
+    </div>
+  );
+}
 
 export default Project;

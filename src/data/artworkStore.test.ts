@@ -1,6 +1,22 @@
 import { describe, expect, it } from "vitest";
 import { artworks } from "./artworks";
-import { EMPTY_STATE, hasLocalChanges, mergeArtworks, slugify, type StoredState } from "./artworkStore";
+import {
+  ArchiveError,
+  EMPTY_STATE,
+  OriginalMemoLockedError,
+  buildArchive,
+  hasLocalChanges,
+  mergeArtworks,
+  mergeImported,
+  migrateLegacy,
+  normalizeState,
+  parseArchive,
+  slugify,
+  withOriginalMemo,
+  withRevisitMemo,
+  type StoredState,
+} from "./artworkStore";
+import type { RevisitMemo } from "./artworks";
 
 const entry = {
   ...artworks[0],
@@ -16,7 +32,7 @@ describe("mergeArtworks", () => {
   });
 
   it("puts a newly added piece at the top, alongside the samples", () => {
-    const state: StoredState = { entries: [entry], memos: {} };
+    const state: StoredState = { entries: [entry], memos: {}, revisits: {} };
     const merged = mergeArtworks(artworks, state);
     expect(merged).toHaveLength(6);
     expect(merged[0].id).toBe("new-piece");
@@ -25,6 +41,7 @@ describe("mergeArtworks", () => {
   it("a memo recorded in the browser replaces the missing memo on that piece", () => {
     const state: StoredState = {
       entries: [],
+      revisits: {},
       memos: {
         "chromatic-burst": {
           audioUrl: "data:audio/webm;base64,AAAA",
@@ -41,7 +58,11 @@ describe("mergeArtworks", () => {
 describe("reset", () => {
   it("empty state means there is nothing to reset", () => {
     expect(hasLocalChanges(EMPTY_STATE)).toBe(false);
-    expect(hasLocalChanges({ entries: [entry], memos: {} })).toBe(true);
+    expect(hasLocalChanges({ entries: [entry], memos: {}, revisits: {} })).toBe(true);
+  });
+
+  it("a revisit note alone counts as something to reset", () => {
+    expect(hasLocalChanges(withRevisitMemo(EMPTY_STATE, "static-bloom", revisit("a", "2026-11-24T10:00:00Z")))).toBe(true);
   });
 });
 
@@ -49,5 +70,92 @@ describe("slugify", () => {
   it("turns a title into a web address", () => {
     expect(slugify("Static Bloom #2!")).toBe("static-bloom-2");
     expect(slugify("!!!")).toBe("untitled");
+  });
+});
+
+function revisit(id: string, recordedAt: string): RevisitMemo {
+  return { id, audioUrl: `data:audio/webm;base64,${id}`, durationSec: 5, recordedAt };
+}
+
+const memo = { audioUrl: "data:audio/webm;base64,NEW", audioMeta: { durationSeconds: 4, recordedAt: "2026-11-24T13:00:00Z" } };
+
+describe("original memo is protected", () => {
+  it("refuses to replace a piece's existing original memo", () => {
+    const staticBloom = artworks.find((a) => a.id === "static-bloom")!;
+    expect(() => withOriginalMemo(EMPTY_STATE, staticBloom, memo)).toThrow(OriginalMemoLockedError);
+  });
+
+  it("allows attaching the original memo to a piece that has none", () => {
+    const chromatic = artworks.find((a) => a.id === "chromatic-burst")!;
+    const next = withOriginalMemo(EMPTY_STATE, chromatic, memo);
+    expect(mergeArtworks(artworks, next).find((a) => a.id === "chromatic-burst")!.audioUrl).toBe(memo.audioUrl);
+  });
+
+  it("a revisit note is appended without touching the original memo", () => {
+    const state = withRevisitMemo(
+      withRevisitMemo(EMPTY_STATE, "static-bloom", revisit("second", "2026-11-24T12:00:00Z")),
+      "static-bloom",
+      revisit("first", "2026-11-20T12:00:00Z"),
+    );
+    const piece = mergeArtworks(artworks, state).find((a) => a.id === "static-bloom")!;
+    expect(piece.audioUrl).toBe("/audio/static-bloom.mp3");
+    expect(piece.revisitMemos!.map((r) => r.id)).toEqual(["first", "second"]);
+  });
+});
+
+describe("moving from the old browser storage", () => {
+  it("loads a Stage 2 save that has no revisit notes", () => {
+    expect(normalizeState({ entries: [entry], memos: {} } as Partial<StoredState>).revisits).toEqual({});
+  });
+
+  it("keeps everything from the old save when nothing is stored yet", () => {
+    const legacy: StoredState = { entries: [entry], memos: { "chromatic-burst": memo }, revisits: {} };
+    expect(migrateLegacy(null, legacy)).toEqual(legacy);
+  });
+
+  it("adds old items to what is stored without duplicates", () => {
+    const stored: StoredState = { entries: [entry], memos: {}, revisits: {} };
+    const legacy: StoredState = { entries: [entry, { ...entry, id: "older" }], memos: {}, revisits: {} };
+    expect(migrateLegacy(stored, legacy).entries.map((e) => e.id).sort()).toEqual(["new-piece", "older"]);
+  });
+});
+
+describe("export / import archive", () => {
+  const local: StoredState = {
+    entries: [entry],
+    memos: { "chromatic-burst": memo },
+    revisits: { "static-bloom": [revisit("a", "2026-11-24T10:00:00Z")] },
+  };
+
+  it("an exported archive imports back to the same data", () => {
+    expect(parseArchive(JSON.stringify(buildArchive(local)))).toEqual(local);
+  });
+
+  it("rejects files that aren't archives", () => {
+    expect(() => parseArchive("not json")).toThrow(ArchiveError);
+    expect(() => parseArchive(JSON.stringify({ app: "something-else", version: 1, data: {} }))).toThrow(ArchiveError);
+  });
+
+  it("importing never overwrites an existing piece or original memo", () => {
+    const incoming: StoredState = {
+      entries: [{ ...entry, title: "Changed title" }],
+      memos: { "chromatic-burst": { ...memo, audioUrl: "data:audio/webm;base64,OTHER" } },
+      revisits: {},
+    };
+    const { state, added } = mergeImported(local, incoming);
+    expect(state.entries[0].title).toBe("New Piece");
+    expect(state.memos["chromatic-burst"].audioUrl).toBe(memo.audioUrl);
+    expect(added).toEqual({ entries: 0, memos: 0, revisits: 0 });
+  });
+
+  it("importing adds only revisit notes that are new", () => {
+    const incoming: StoredState = {
+      entries: [],
+      memos: {},
+      revisits: { "static-bloom": [revisit("a", "2026-11-24T10:00:00Z"), revisit("b", "2026-11-25T10:00:00Z")] },
+    };
+    const { state, added } = mergeImported(local, incoming);
+    expect(state.revisits["static-bloom"].map((r) => r.id)).toEqual(["a", "b"]);
+    expect(added.revisits).toBe(1);
   });
 });

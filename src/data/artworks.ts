@@ -41,6 +41,27 @@ export interface RetrospectiveNote {
   note: string;
 }
 
+/** A later voice note replying to the original memo. Append-only: never replaces it. */
+export interface RevisitMemo {
+  id: string;
+  audioUrl: string;
+  durationSec: number;
+  /** ISO timestamp of when the revisit note was recorded. */
+  recordedAt: string;
+  /** e.g. "Listening back — 24 Nov 2026". */
+  label?: string;
+}
+
+/** How the piece was made. All fields optional. */
+export interface AiRecipe {
+  /** Model / medium tools. */
+  model?: string;
+  /** Prompt / key settings. */
+  prompt?: string;
+  /** Workflow notes. */
+  tools?: string;
+}
+
 export interface Artwork {
   id: string;
   title: string;
@@ -60,6 +81,11 @@ export interface Artwork {
   /** Tools/process, e.g. prompts, apps, paints. */
   tools?: string[];
   retrospectiveNotes?: RetrospectiveNote[];
+  /** Later voice notes, oldest first. Kept apart from the original memo. */
+  revisitMemos?: RevisitMemo[];
+  /** Live site to embed, used when medium === "web-ui". */
+  liveUrl?: string;
+  aiRecipe?: AiRecipe;
 }
 
 export const artworks: Artwork[] = [
@@ -84,6 +110,11 @@ export const artworks: Artwork[] = [
       alt: "Prismatic portrait dissolving into static-like light",
     },
     tools: ["Image model", "Prompt v3 of 12", "Light colour grade"],
+    aiRecipe: {
+      model: "Diffusion image model, v3 of 12 prompts",
+      prompt: "macro photo of a flower made of analogue TV static, between channels, chromatic fringing, 2am blue light --ar 3:4 --stylize 650",
+      tools: "Picked generation 3, light colour grade, no in-painting.",
+    },
     retrospectiveNotes: [
       {
         writtenAt: "2025-10-02",
@@ -113,6 +144,11 @@ export const artworks: Artwork[] = [
       alt: "Looping clip of turquoise and magenta paint drifting like a tide",
     },
     tools: ["Image-to-video model", "6s loop", "Source: own 2024 fluid painting"],
+    aiRecipe: {
+      model: "Image-to-video model, 6s loop",
+      prompt: "paint pulling back like a tide from the shore, slow, seamless loop, motion strength 4",
+      tools: "Source frame is my own 2024 fluid painting. Trimmed and cross-faded the loop by hand.",
+    },
   },
   {
     id: "arcana-small-hours",

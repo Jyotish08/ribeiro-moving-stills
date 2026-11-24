@@ -1,12 +1,13 @@
 import { useState } from "react";
-import { Upload, Mic, X } from "lucide-react";
+import { Upload, Mic, X, ChevronDown } from "lucide-react";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { VoiceRecorder, type RecordedTake } from "./VoiceRecorder";
 import { MediumBadge } from "./MediumBadge";
 import { cn } from "@/lib/utils";
 import { formatDuration, type Medium, type MediaPreview } from "@/data/artworks";
 import { addArtwork, PRESET_COVERS, presetRef, type PresetCoverId, type NewArtworkInput } from "@/data/artworkStore";
-import { MAX_VIDEO_BYTES, blobToDataUrl, imageFileToDataUrl, videoPosterDataUrl } from "@/lib/media";
+import { MAX_VIDEO_BYTES, blobToDataUrl, imageFileToDataUrl, normalizeLiveUrl, videoPosterDataUrl } from "@/lib/media";
 
 const MEDIUMS: Medium[] = ["ai-image", "ai-video", "traditional-digital", "web-ui"];
 
@@ -36,6 +37,12 @@ export function NewEntrySheet({ open, onOpenChange, onCreated }: NewEntrySheetPr
   const [take, setTake] = useState<RecordedTake | null>(null);
   const [recorderOpen, setRecorderOpen] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [liveUrl, setLiveUrl] = useState("");
+  const [recipeOpen, setRecipeOpen] = useState(false);
+  const [recipeModel, setRecipeModel] = useState("");
+  const [recipePrompt, setRecipePrompt] = useState("");
+  const [recipeWorkflow, setRecipeWorkflow] = useState("");
 
   const reset = () => {
     setTitle("");
@@ -48,6 +55,11 @@ export function NewEntrySheet({ open, onOpenChange, onCreated }: NewEntrySheetPr
     setTake(null);
     setRecorderOpen(true);
     setError(null);
+    setLiveUrl("");
+    setRecipeOpen(false);
+    setRecipeModel("");
+    setRecipePrompt("");
+    setRecipeWorkflow("");
   };
 
   const handleFile = async (file: File | undefined) => {
@@ -59,7 +71,7 @@ export function NewEntrySheet({ open, onOpenChange, onCreated }: NewEntrySheetPr
         setMedia({ kind: "image", src: await imageFileToDataUrl(file), name: file.name });
       } else if (file.type.startsWith("video/")) {
         if (file.size > MAX_VIDEO_BYTES) {
-          throw new Error(`Videos need to be under ${(MAX_VIDEO_BYTES / 1024 / 1024).toFixed(1)} MB to save in the browser. Try a shorter clip or pick a cover below.`);
+          throw new Error(`Videos need to be under ${(MAX_VIDEO_BYTES / 1024 / 1024).toFixed(0)} MB to save in the browser. Try a shorter clip or pick a cover below.`);
         }
         const [src, poster] = await Promise.all([blobToDataUrl(file), videoPosterDataUrl(file)]);
         setMedia({ kind: "video", src, poster, name: file.name });
@@ -73,9 +85,11 @@ export function NewEntrySheet({ open, onOpenChange, onCreated }: NewEntrySheetPr
     }
   };
 
-  const canSubmit = title.trim() && eraLabel.trim() && emotionTag.trim() && drive.trim() && !mediaBusy;
+  const normalizedLiveUrl = medium === "web-ui" ? normalizeLiveUrl(liveUrl) : null;
+  const liveUrlInvalid = medium === "web-ui" && liveUrl.trim() !== "" && !normalizedLiveUrl;
+  const canSubmit = title.trim() && eraLabel.trim() && emotionTag.trim() && drive.trim() && !mediaBusy && !liveUrlInvalid && !saving;
 
-  const submit = (e: React.FormEvent) => {
+  const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!canSubmit) return;
     const alt = `${title.trim()} — ${medium.replace("-", " ")} piece`;
@@ -98,13 +112,21 @@ export function NewEntrySheet({ open, onOpenChange, onCreated }: NewEntrySheetPr
         : { durationSeconds: 0, recordedAt: now, missingReason: "No memo was recorded when this entry was added." },
       mediaPreview,
     };
+    if (normalizedLiveUrl) input.liveUrl = normalizedLiveUrl;
+    const recipe = { model: recipeModel.trim(), prompt: recipePrompt.trim(), tools: recipeWorkflow.trim() };
+    if (recipe.model || recipe.prompt || recipe.tools) {
+      input.aiRecipe = Object.fromEntries(Object.entries(recipe).filter(([, v]) => v));
+    }
+    setSaving(true);
     try {
-      const created = addArtwork(input);
+      const created = await addArtwork(input);
       reset();
       onOpenChange(false);
       onCreated?.(created.id);
     } catch (err) {
       setError((err as Error).message);
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -194,7 +216,10 @@ export function NewEntrySheet({ open, onOpenChange, onCreated }: NewEntrySheetPr
                     </button>
                   </p>
                 )}
-                <p className="text-xs text-muted-foreground">Images are resized automatically. Videos up to 2.5 MB.</p>
+                <p className="text-xs text-muted-foreground">
+                  {medium === "web-ui" ? "Screenshot shown if the live site can't be embedded. " : ""}
+                  Images are resized automatically. Videos up to {(MAX_VIDEO_BYTES / 1024 / 1024).toFixed(0)} MB.
+                </p>
                 {mediaError && <p className="text-sm text-destructive">{mediaError}</p>}
               </div>
             </div>
@@ -216,6 +241,45 @@ export function NewEntrySheet({ open, onOpenChange, onCreated }: NewEntrySheetPr
               ))}
             </div>
           </div>
+
+          {medium === "web-ui" && (
+            <Field label="Live URL" htmlFor="ne-live-url">
+              <input
+                id="ne-live-url"
+                type="text"
+                inputMode="url"
+                autoComplete="url"
+                spellCheck={false}
+                className={fieldCls}
+                value={liveUrl}
+                onChange={(e) => setLiveUrl(e.target.value)}
+                placeholder="https://..."
+                aria-invalid={liveUrlInvalid}
+                aria-describedby="ne-live-url-hint"
+              />
+              <p id="ne-live-url-hint" className={cn("text-xs pt-1", liveUrlInvalid ? "text-destructive" : "text-muted-foreground")}>
+                {liveUrlInvalid ? "That doesn't look like a web address, e.g. https://my-site.com" : "Optional — the live site is shown in a browser frame on the piece's page."}
+              </p>
+            </Field>
+          )}
+
+          <Collapsible open={recipeOpen} onOpenChange={setRecipeOpen} className="border-y border-separator">
+            <CollapsibleTrigger className="w-full flex items-center justify-between py-4 text-label hover-highlight focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+              <span>Craft / AI Recipe <span className="normal-case tracking-normal">(optional)</span></span>
+              <ChevronDown size={16} aria-hidden className={cn("transition-transform", recipeOpen && "rotate-180")} />
+            </CollapsibleTrigger>
+            <CollapsibleContent className="space-y-6 pb-6">
+              <Field label="Model / Medium tools" htmlFor="ne-recipe-model">
+                <input id="ne-recipe-model" className={fieldCls} value={recipeModel} onChange={(e) => setRecipeModel(e.target.value)} placeholder="e.g. image model v6, gouache, Figma" />
+              </Field>
+              <Field label="Prompt / Key settings" htmlFor="ne-recipe-prompt">
+                <textarea id="ne-recipe-prompt" rows={3} className={cn(fieldCls, "resize-none text-sm")} value={recipePrompt} onChange={(e) => setRecipePrompt(e.target.value)} placeholder="The prompt, seed, brush, canvas size…" />
+              </Field>
+              <Field label="Workflow notes" htmlFor="ne-recipe-workflow">
+                <textarea id="ne-recipe-workflow" rows={3} className={cn(fieldCls, "resize-none text-sm")} value={recipeWorkflow} onChange={(e) => setRecipeWorkflow(e.target.value)} placeholder="Steps, edits, what you kept and threw away" />
+              </Field>
+            </CollapsibleContent>
+          </Collapsible>
 
           <div className="space-y-3">
             <p className="text-label">Recorded when made</p>
@@ -254,7 +318,7 @@ export function NewEntrySheet({ open, onOpenChange, onCreated }: NewEntrySheetPr
               disabled={!canSubmit}
               className="bg-accent text-accent-foreground px-6 py-3 text-xs uppercase tracking-widest transition-opacity disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
             >
-              Add to portfolio
+              {saving ? "Saving…" : "Add to portfolio"}
             </button>
             <button type="button" onClick={() => onOpenChange(false)} className="text-xs uppercase tracking-widest text-muted-foreground hover-highlight">
               Cancel

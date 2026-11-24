@@ -5,15 +5,18 @@ import watercolorFlora from "@/assets/watercolor-flora.jpg";
 import synthwavePalm from "@/assets/synthwave-palm.jpg";
 import holographicBust from "@/assets/holographic-bust.jpg";
 import forestDeer from "@/assets/forest-deer.jpg";
-import { artworks as seedArtworks, type Artwork, type AudioMeta } from "./artworks";
+import { artworks as seedArtworks, formatArtworkDate, type Artwork, type AudioMeta, type RevisitMemo } from "./artworks";
+import { idbDelete, idbGet, idbSet, requestPersistentStorage } from "@/lib/db";
 
 /**
- * Browser-only persistence for creator input (Stage 2).
- * Seed pieces stay in artworks.ts; this layer adds the creator's own entries
- * and voice memos recorded in the browser, saved to localStorage.
+ * Browser-only persistence for creator input.
+ * Seed pieces stay in artworks.ts; this layer adds the creator's own entries,
+ * original memos recorded later, and append-only revisit notes — saved to IndexedDB.
  */
 
+/** Old localStorage key (Stage 2). Migrated into IndexedDB on first load. */
 export const STORAGE_KEY = "voice-time-capsule:v1";
+const IDB_STATE_KEY = "state";
 
 /** Built-in covers for entries without an uploaded file. Stored by id so bundle hashes can change safely. */
 export const PRESET_COVERS = {
@@ -43,30 +46,57 @@ export interface VoiceMemo {
 export interface StoredState {
   /** Creator-added pieces, newest first. */
   entries: Artwork[];
-  /** Memos recorded in the browser, keyed by artwork id. */
+  /** Original memos recorded in the browser after the piece was added, keyed by artwork id. */
   memos: Record<string, VoiceMemo>;
+  /** Revisit notes recorded in the browser, keyed by artwork id. Append-only. */
+  revisits: Record<string, RevisitMemo[]>;
 }
 
-export const EMPTY_STATE: StoredState = { entries: [], memos: {} };
+export const EMPTY_STATE: StoredState = { entries: [], memos: {}, revisits: {} };
 
-/** Pure merge: creator entries before seed pieces, browser memos applied, newest first. */
+/** Fill in missing fields from older saves (Stage 2 had no `revisits`). */
+export function normalizeState(raw: Partial<StoredState> | null | undefined): StoredState {
+  if (!raw || typeof raw !== "object") return EMPTY_STATE;
+  return {
+    entries: Array.isArray(raw.entries) ? raw.entries : [],
+    memos: raw.memos && typeof raw.memos === "object" ? raw.memos : {},
+    revisits: raw.revisits && typeof raw.revisits === "object" ? raw.revisits : {},
+  };
+}
+
+const byRecordedAt = (a: RevisitMemo, b: RevisitMemo) => a.recordedAt.localeCompare(b.recordedAt);
+
+function unionRevisits(a: RevisitMemo[] = [], b: RevisitMemo[] = []): RevisitMemo[] {
+  const seen = new Set(a.map((r) => r.id));
+  return [...a, ...b.filter((r) => !seen.has(r.id))].sort(byRecordedAt);
+}
+
+/** Pure merge: creator entries before seed pieces, browser memos + revisits applied, newest first. */
 export function mergeArtworks(seed: Artwork[], state: StoredState): Artwork[] {
-  const withMemo = (a: Artwork): Artwork => {
+  const apply = (a: Artwork): Artwork => {
     const memo = state.memos[a.id];
     const p = a.mediaPreview;
     const mediaPreview =
-      p.kind === "image"
-        ? { ...p, src: resolveSrc(p.src) }
-        : { ...p, poster: resolveSrc(p.poster) };
-    return memo ? { ...a, mediaPreview, audioUrl: memo.audioUrl, audioMeta: memo.audioMeta } : { ...a, mediaPreview };
+      p.kind === "image" ? { ...p, src: resolveSrc(p.src) } : { ...p, poster: resolveSrc(p.poster) };
+    const revisitMemos = unionRevisits(a.revisitMemos, state.revisits[a.id]);
+    return {
+      ...a,
+      mediaPreview,
+      ...(memo ? { audioUrl: memo.audioUrl, audioMeta: memo.audioMeta } : {}),
+      ...(revisitMemos.length ? { revisitMemos } : {}),
+    };
   };
-  const all = [...state.entries, ...seed].map(withMemo);
+  const all = [...state.entries, ...seed].map(apply);
   // Stable sort keeps newer-added creator entries ahead of anything on the same day.
   return all.sort((a, b) => b.dateCreated.localeCompare(a.dateCreated));
 }
 
 export function hasLocalChanges(state: StoredState): boolean {
-  return state.entries.length > 0 || Object.keys(state.memos).length > 0;
+  return (
+    state.entries.length > 0 ||
+    Object.keys(state.memos).length > 0 ||
+    Object.values(state.revisits).some((r) => r.length > 0)
+  );
 }
 
 export function slugify(title: string): string {
@@ -85,77 +115,279 @@ export function todayISODate(now = new Date()): string {
   return `${now.getFullYear()}-${p(now.getMonth() + 1)}-${p(now.getDate())}`;
 }
 
-// ---------- localStorage-backed store ----------
+// ---------- pure rules for memos ----------
+
+export class OriginalMemoLockedError extends Error {
+  constructor() {
+    super("This piece already has its original memo. Record a revisit note instead — the original is never replaced.");
+    this.name = "OriginalMemoLockedError";
+  }
+}
+
+/** Attach the original memo to a piece that has none. Throws if one already exists. */
+export function withOriginalMemo(state: StoredState, artwork: Artwork, memo: VoiceMemo): StoredState {
+  if (artwork.audioUrl) throw new OriginalMemoLockedError();
+  return { ...state, memos: { ...state.memos, [artwork.id]: memo } };
+}
+
+/** Append a revisit note; earlier notes are never touched. */
+export function withRevisitMemo(state: StoredState, artworkId: string, revisit: RevisitMemo): StoredState {
+  const existing = state.revisits[artworkId] ?? [];
+  return { ...state, revisits: { ...state.revisits, [artworkId]: [...existing, revisit] } };
+}
+
+export function revisitLabel(recordedAt: string): string {
+  return `Listening back — ${formatArtworkDate(recordedAt)}`;
+}
+
+/**
+ * Combine what is already in IndexedDB with an old localStorage save.
+ * Nothing already stored is overwritten; legacy items are only added.
+ */
+export function migrateLegacy(stored: StoredState | null, legacy: StoredState | null): StoredState {
+  if (!legacy) return stored ?? EMPTY_STATE;
+  if (!stored) return legacy;
+  return mergeImported(stored, legacy).state;
+}
+
+// ---------- export / import archive ----------
+
+export const ARCHIVE_APP = "voice-time-capsule";
+export const ARCHIVE_VERSION = 1;
+
+export interface Archive {
+  app: typeof ARCHIVE_APP;
+  version: number;
+  exportedAt: string;
+  data: StoredState;
+}
+
+export class ArchiveError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "ArchiveError";
+  }
+}
+
+export function buildArchive(state: StoredState, now = new Date()): Archive {
+  return { app: ARCHIVE_APP, version: ARCHIVE_VERSION, exportedAt: now.toISOString(), data: state };
+}
+
+export function parseArchive(text: string): StoredState {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    throw new ArchiveError("This file isn't a valid archive (it couldn't be read as JSON).");
+  }
+  const a = parsed as Partial<Archive>;
+  if (!a || a.app !== ARCHIVE_APP || typeof a.data !== "object") {
+    throw new ArchiveError("This file isn't a Voice Time Capsule archive.");
+  }
+  if (typeof a.version !== "number" || a.version > ARCHIVE_VERSION) {
+    throw new ArchiveError("This archive was made by a newer version of the site.");
+  }
+  const data = normalizeState(a.data);
+  const valid = data.entries.every(
+    (e) => e && typeof e.id === "string" && typeof e.title === "string" && typeof e.dateCreated === "string" && e.mediaPreview,
+  );
+  if (!valid) throw new ArchiveError("Some pieces in this archive are incomplete, so nothing was imported.");
+  return data;
+}
+
+export interface ImportSummary {
+  entries: number;
+  memos: number;
+  revisits: number;
+}
+
+/**
+ * Add everything from `incoming` that isn't already here.
+ * Existing pieces, original memos and revisit notes are never overwritten.
+ */
+export function mergeImported(current: StoredState, incoming: StoredState): { state: StoredState; added: ImportSummary } {
+  const entryIds = new Set(current.entries.map((e) => e.id));
+  const newEntries = incoming.entries.filter((e) => !entryIds.has(e.id));
+
+  const newMemoIds = Object.keys(incoming.memos).filter((id) => !current.memos[id]);
+  const memos = { ...current.memos };
+  newMemoIds.forEach((id) => (memos[id] = incoming.memos[id]));
+
+  let revisitCount = 0;
+  const revisits = { ...current.revisits };
+  for (const [id, list] of Object.entries(incoming.revisits)) {
+    const before = revisits[id]?.length ?? 0;
+    revisits[id] = unionRevisits(revisits[id], list);
+    revisitCount += revisits[id].length - before;
+  }
+
+  return {
+    state: { entries: [...newEntries, ...current.entries], memos, revisits },
+    added: { entries: newEntries.length, memos: newMemoIds.length, revisits: revisitCount },
+  };
+}
+
+// ---------- IndexedDB-backed store ----------
 
 export class StorageFullError extends Error {
   constructor() {
-    super("There isn't enough storage left in this browser. Try a smaller file, a shorter memo, or reset the demo data.");
+    super("There isn't enough storage left in this browser. Try a smaller file or a shorter memo, or export an archive and reset the demo data.");
     this.name = "StorageFullError";
   }
 }
 
-function read(): StoredState {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return EMPTY_STATE;
-    const parsed = JSON.parse(raw) as Partial<StoredState>;
-    return { entries: parsed.entries ?? [], memos: parsed.memos ?? {} };
-  } catch {
-    return EMPTY_STATE;
-  }
-}
-
-let state: StoredState = typeof window === "undefined" ? EMPTY_STATE : read();
+const isBrowser = typeof window !== "undefined";
+let state: StoredState = EMPTY_STATE;
 let merged = mergeArtworks(seedArtworks, state);
+let ready = !isBrowser;
+/** Falls back to localStorage only when IndexedDB can't be opened (e.g. some private modes). */
+let backend: "idb" | "local" = "idb";
 const listeners = new Set<() => void>();
+const channel = isBrowser && "BroadcastChannel" in window ? new BroadcastChannel(ARCHIVE_APP) : null;
 
-function commit(next: StoredState) {
-  try {
-    if (hasLocalChanges(next)) localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
-    else localStorage.removeItem(STORAGE_KEY);
-  } catch {
-    throw new StorageFullError();
-  }
-  state = next;
-  merged = mergeArtworks(seedArtworks, state);
+function notify() {
   listeners.forEach((l) => l());
 }
 
-if (typeof window !== "undefined") {
-  window.addEventListener("storage", (e) => {
-    if (e.key !== STORAGE_KEY) return;
-    state = read();
-    merged = mergeArtworks(seedArtworks, state);
-    listeners.forEach((l) => l());
-  });
+function setState(next: StoredState) {
+  state = next;
+  merged = mergeArtworks(seedArtworks, state);
+  notify();
 }
 
-function subscribe(listener: () => void) {
-  listeners.add(listener);
-  return () => listeners.delete(listener);
+function readLegacy(): StoredState | null {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    return raw ? normalizeState(JSON.parse(raw)) : null;
+  } catch {
+    return null;
+  }
+}
+
+async function readStored(): Promise<StoredState | null> {
+  const stored = await idbGet<StoredState>(IDB_STATE_KEY);
+  return stored ? normalizeState(stored) : null;
+}
+
+async function hydrate() {
+  const legacy = readLegacy();
+  let next: StoredState;
+  try {
+    const stored = await readStored();
+    next = migrateLegacy(stored, legacy);
+    if (legacy) {
+      await idbSet(IDB_STATE_KEY, next);
+      localStorage.removeItem(STORAGE_KEY);
+    }
+  } catch {
+    backend = "local";
+    next = legacy ?? EMPTY_STATE;
+  }
+  ready = true;
+  setState(next);
+}
+
+const hydrated: Promise<void> = isBrowser ? hydrate() : Promise.resolve();
+
+channel?.addEventListener("message", async () => {
+  if (backend !== "idb") return;
+  try {
+    setState((await readStored()) ?? EMPTY_STATE);
+  } catch {
+    /* ignore */
+  }
+});
+
+async function persist(next: StoredState) {
+  if (backend === "idb") {
+    if (hasLocalChanges(next)) await idbSet(IDB_STATE_KEY, next);
+    else await idbDelete(IDB_STATE_KEY);
+  } else {
+    if (hasLocalChanges(next)) localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+    else localStorage.removeItem(STORAGE_KEY);
+  }
+}
+
+let writeChain: Promise<void> = Promise.resolve();
+
+/** Optimistically apply `next`, then save. Reverts and throws StorageFullError if saving fails. */
+async function commit(next: StoredState) {
+  const prev = state;
+  setState(next);
+  const write = writeChain.then(() => persist(next));
+  writeChain = write.catch(() => {});
+  try {
+    await write;
+    requestPersistentStorage();
+    channel?.postMessage("changed");
+  } catch {
+    setState(prev);
+    throw new StorageFullError();
+  }
 }
 
 export type NewArtworkInput = Omit<Artwork, "id" | "dateCreated"> & { dateCreated?: string };
 
-export function addArtwork(input: NewArtworkInput): Artwork {
+export async function addArtwork(input: NewArtworkInput): Promise<Artwork> {
+  await hydrated;
   const base = slugify(input.title);
   const taken = new Set(merged.map((a) => a.id));
   let id = base;
   for (let n = 2; taken.has(id); n++) id = `${base}-${n}`;
   const artwork: Artwork = { ...input, id, dateCreated: input.dateCreated ?? todayISODate() };
-  commit({ ...state, entries: [artwork, ...state.entries] });
+  await commit({ ...state, entries: [artwork, ...state.entries] });
   return artwork;
 }
 
-export function attachVoiceMemo(artworkId: string, memo: VoiceMemo) {
-  commit({ ...state, memos: { ...state.memos, [artworkId]: memo } });
+/** Attach the original memo to a piece that has none yet. */
+export async function attachVoiceMemo(artworkId: string, memo: VoiceMemo) {
+  await hydrated;
+  const artwork = merged.find((a) => a.id === artworkId);
+  if (!artwork) throw new Error("This piece no longer exists.");
+  await commit(withOriginalMemo(state, artwork, memo));
 }
 
-export function resetDemoData() {
-  commit(EMPTY_STATE);
+export async function addRevisitMemo(
+  artworkId: string,
+  take: { audioUrl: string; durationSeconds: number; recordedAt: string },
+): Promise<RevisitMemo> {
+  await hydrated;
+  const revisit: RevisitMemo = {
+    id: `rv-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
+    audioUrl: take.audioUrl,
+    durationSec: take.durationSeconds,
+    recordedAt: take.recordedAt,
+    label: revisitLabel(take.recordedAt),
+  };
+  await commit(withRevisitMemo(state, artworkId, revisit));
+  return revisit;
+}
+
+export async function resetDemoData() {
+  await hydrated;
+  await commit(EMPTY_STATE);
+}
+
+/** JSON text of everything added in this browser. */
+export async function exportArchive(): Promise<string> {
+  await hydrated;
+  return JSON.stringify(buildArchive(state));
+}
+
+export async function importArchive(text: string): Promise<ImportSummary> {
+  await hydrated;
+  const incoming = parseArchive(text);
+  const { state: next, added } = mergeImported(state, incoming);
+  if (added.entries || added.memos || added.revisits) await commit(next);
+  return added;
 }
 
 // ---------- hooks used by pages ----------
+
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
 
 /** Every piece (seed + creator entries), newest first. */
 export function useArtworks(): Artwork[] {
@@ -169,4 +401,9 @@ export function useArtwork(id: string | undefined): Artwork | undefined {
 
 export function useHasLocalChanges(): boolean {
   return useSyncExternalStore(subscribe, () => hasLocalChanges(state));
+}
+
+/** False until saved entries have been loaded from the browser. */
+export function useStoreReady(): boolean {
+  return useSyncExternalStore(subscribe, () => ready);
 }

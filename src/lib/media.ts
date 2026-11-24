@@ -1,6 +1,6 @@
 /** Helpers that turn local files/blobs into data URLs small enough for localStorage. */
 
-export const MAX_VIDEO_BYTES = 2.5 * 1024 * 1024;
+export const MAX_VIDEO_BYTES = 25 * 1024 * 1024;
 
 export function blobToDataUrl(blob: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -58,5 +58,20 @@ export async function videoPosterDataUrl(file: File, maxSide = 1200): Promise<st
     return canvas.toDataURL("image/jpeg", 0.8);
   } finally {
     URL.revokeObjectURL(url);
+  }
+}
+
+/** Turn what the creator typed into a full http(s) URL, or null if it isn't one. */
+export function normalizeLiveUrl(input: string): string | null {
+  const t = input.trim();
+  if (!t) return null;
+  const withScheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(t) ? t : `https://${t}`;
+  try {
+    const u = new URL(withScheme);
+    if (u.protocol !== "https:" && u.protocol !== "http:") return null;
+    if (!u.hostname.includes(".") && u.hostname !== "localhost") return null;
+    return u.toString();
+  } catch {
+    return null;
   }
 }

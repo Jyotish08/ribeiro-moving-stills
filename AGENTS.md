@@ -1,8 +1,9 @@
 # Project rules
 
-- Seed portfolio content lives in `src/data/artworks.ts` as typed `Artwork` records; `src/data/artworkStore.ts` merges it with creator entries and browser-recorded memos from localStorage. Pages read pieces only through the store hooks (`useArtworks`, `useArtwork`) so a future backend can replace the store without touching views.
+- Seed portfolio content lives in `src/data/artworks.ts` as typed `Artwork` records; `src/data/artworkStore.ts` merges it with creator entries, later-attached original memos and revisit notes saved in IndexedDB (`src/lib/db.ts`). Pages read pieces only through the store hooks (`useArtworks`, `useArtwork`, `useStoreReady`) so a future backend can replace the store without touching views.
+- Store rules (merge, memo lock, revisit append, legacy localStorage migration, archive export/import) are pure functions in `artworkStore.ts`, covered by `src/data/artworkStore.test.ts`; Projects-page filters live in `src/data/filters.ts` with `filters.test.ts` (`bun run test`).
+- Importing an archive or migrating old saves only adds missing items, never overwrites, so a backup can't clobber the original voice.
 - Built-in covers are stored as `preset:<id>` refs and resolved at read time, because bundled asset URLs change between builds.
-- Store merge rules are covered by `src/data/artworkStore.test.ts` (`bun run test`).
-- `mediaPreview` is a discriminated union (image | video | interactive-ui); interactive UI pieces are React components registered by id in `MediaPreview.tsx`.
-- The in-the-moment voice memo (`audioUrl` + `audioMeta`) and later `retrospectiveNotes` are kept as separate fields and shown in separate sections, so hindsight never overwrites the original voice.
+- `mediaPreview` is a discriminated union (image | video | interactive-ui); interactive UI pieces are React components registered by id in `MediaPreview.tsx`. A Web/UI piece's optional `liveUrl` is embedded by `LiveSiteFrame` with `mediaPreview` as the fallback, because many sites block iframes.
+- The in-the-moment voice memo (`audioUrl` + `audioMeta`), later `revisitMemos`, and written `retrospectiveNotes` are separate fields shown in separate sections; the original memo can only be attached when missing, never replaced.
 - Sample memo audio lives in `public/audio/`, sample video in `public/video/`.
