@@ -1,13 +1,13 @@
 import { useState, useRef } from "react";
 import { Layout } from "@/components/Layout";
-import { projects } from "@/data/projects";
+import { artworksByDate, getCoverImage } from "@/data/artworks";
 
 const Index = () => {
   const [mousePosition, setMousePosition] = useState({ x: 0, y: 0 });
   const containerRef = useRef<HTMLDivElement>(null);
 
-  // Get 8 unique cover images from projects for the grid (4x2)
-  const gridImages = projects.slice(0, 8).map(p => p.coverImage);
+  // Fill the 4x2 grid by cycling through artwork covers
+  const gridImages = Array.from({ length: 8 }, (_, i) => getCoverImage(artworksByDate[i % artworksByDate.length]));
 
   const handleMouseMove = (e: React.MouseEvent) => {
     if (!containerRef.current) return;

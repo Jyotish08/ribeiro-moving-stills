@@ -1,6 +1,6 @@
 import { Layout } from "@/components/Layout";
 import { ProjectListItem } from "@/components/ProjectListItem";
-import { projects } from "@/data/projects";
+import { artworksByDate } from "@/data/artworks";
 
 const Work = () => {
   return (
@@ -10,20 +10,15 @@ const Work = () => {
         <h1 className="font-display text-6xl md:text-8xl lg:text-9xl font-bold tracking-tight">
           Projects
         </h1>
+        <p className="mt-6 max-w-md text-muted-foreground">
+          AI images, AI video, paint and pixels, web and UI — each piece comes with a voice memo recorded the moment it was made.
+        </p>
       </section>
 
-      {/* Project List */}
-      <section className="pb-24">
-        {projects.map((project, index) => (
-          <ProjectListItem
-            key={project.id}
-            id={project.id}
-            title={project.title}
-            tags={project.tags}
-            year={project.year}
-            image={project.coverImage}
-            index={index}
-          />
+      {/* Artwork List */}
+      <section className="pb-24 border-t border-separator">
+        {artworksByDate.map((artwork) => (
+          <ProjectListItem key={artwork.id} artwork={artwork} />
         ))}
       </section>
     </Layout>

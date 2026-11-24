@@ -1,0 +1,229 @@
+import prismaticPortrait from "@/assets/prismatic-portrait.jpg";
+import fluidArt from "@/assets/fluid-art.jpg";
+import tarotCards from "@/assets/tarot-cards.jpg";
+import digitalWaves from "@/assets/digital-waves.jpg";
+import abstractPaint from "@/assets/abstract-paint.jpg";
+
+/** The four first-class mediums in the portfolio. */
+export type Medium = "ai-image" | "ai-video" | "traditional-digital" | "web-ui";
+
+export const MEDIUM_LABELS: Record<Medium, string> = {
+  "ai-image": "AI Image",
+  "ai-video": "AI Video",
+  "traditional-digital": "Traditional / Digital",
+  "web-ui": "Web / UI",
+};
+
+/** Ids of interactive previews that render live in the browser. */
+export type InteractivePreviewId = "moodboard-os";
+
+/** What a visitor sees for the piece — an image, a looping clip, or a live UI. */
+export type MediaPreview =
+  | { kind: "image"; src: string; alt: string }
+  | { kind: "video"; src: string; poster: string; alt: string }
+  | { kind: "interactive-ui"; component: InteractivePreviewId; poster: string; alt: string };
+
+/** Facts about the voice memo recorded at the moment the piece was made. */
+export interface AudioMeta {
+  /** Expected length, shown before the file loads. */
+  durationSeconds: number;
+  /** ISO timestamp of when the memo was recorded. */
+  recordedAt: string;
+  /** Where/how it was captured, e.g. "Phone, in bed". */
+  recordedOn?: string;
+  /** Why there is no memo, shown when audioUrl is null. */
+  missingReason?: string;
+}
+
+/** Notes added later — kept separate from the raw, in-the-moment memo. */
+export interface RetrospectiveNote {
+  writtenAt: string;
+  note: string;
+}
+
+export interface Artwork {
+  id: string;
+  title: string;
+  /** ISO date (YYYY-MM-DD). */
+  dateCreated: string;
+  /** The personal "chapter" the piece belongs to. */
+  eraLabel: string;
+  medium: Medium;
+  /** One word for how it felt to make. */
+  emotionTag: string;
+  /** Short raw quote/context from the moment of making. */
+  initialDriveNote: string;
+  /** Voice memo file, or null when none exists. */
+  audioUrl: string | null;
+  audioMeta: AudioMeta;
+  mediaPreview: MediaPreview;
+  /** Tools/process, e.g. prompts, apps, paints. */
+  tools?: string[];
+  retrospectiveNotes?: RetrospectiveNote[];
+}
+
+export const artworks: Artwork[] = [
+  {
+    id: "static-bloom",
+    title: "Static Bloom",
+    dateCreated: "2025-03-14",
+    eraLabel: "Late Night Spark",
+    medium: "ai-image",
+    emotionTag: "Wired",
+    initialDriveNote:
+      "2am, can't sleep. What would a flower look like if it was made of TV static — the fuzzy channel between stations?",
+    audioUrl: "/audio/static-bloom.mp3",
+    audioMeta: {
+      durationSeconds: 33,
+      recordedAt: "2025-03-14T02:07:00",
+      recordedOn: "Phone, in bed",
+    },
+    mediaPreview: {
+      kind: "image",
+      src: prismaticPortrait,
+      alt: "Prismatic portrait dissolving into static-like light",
+    },
+    tools: ["Image model", "Prompt v3 of 12", "Light colour grade"],
+    retrospectiveNotes: [
+      {
+        writtenAt: "2025-10-02",
+        note: "The third generation still feels like the one. I tried recreating it in daylight and never got the same strangeness.",
+      },
+    ],
+  },
+  {
+    id: "tidal-memory",
+    title: "Tidal Memory",
+    dateCreated: "2025-06-02",
+    eraLabel: "Summer Break Drift",
+    medium: "ai-video",
+    emotionTag: "Nostalgic",
+    initialDriveNote:
+      "First week of summer. Took last year's fluid painting and asked it to move like water pulling back from the shore.",
+    audioUrl: "/audio/tidal-memory.mp3",
+    audioMeta: {
+      durationSeconds: 26,
+      recordedAt: "2025-06-02T17:40:00",
+      recordedOn: "Laptop mic, balcony",
+    },
+    mediaPreview: {
+      kind: "video",
+      src: "/video/tidal-memory.mp4",
+      poster: fluidArt,
+      alt: "Looping clip of turquoise and magenta paint drifting like a tide",
+    },
+    tools: ["Image-to-video model", "6s loop", "Source: own 2024 fluid painting"],
+  },
+  {
+    id: "arcana-small-hours",
+    title: "Arcana of Small Hours",
+    dateCreated: "2024-11-20",
+    eraLabel: "Exam Week",
+    medium: "traditional-digital",
+    emotionTag: "Anxious",
+    initialDriveNote:
+      "Should be studying. Painting tiny tarot cards instead — the only thing keeping me calm right now.",
+    audioUrl: "/audio/arcana-small-hours.mp3",
+    audioMeta: {
+      durationSeconds: 17,
+      recordedAt: "2024-11-20T23:15:00",
+      recordedOn: "Phone, desk lamp on",
+    },
+    mediaPreview: {
+      kind: "image",
+      src: tarotCards,
+      alt: "Art Nouveau tarot cards with botanical borders",
+    },
+    tools: ["Gouache", "Scanned at 600dpi", "Digital clean-up"],
+    retrospectiveNotes: [
+      {
+        writtenAt: "2025-01-08",
+        note: "Passed everything. Funny that the cards are what I remember from that week, not the exams.",
+      },
+    ],
+  },
+  {
+    id: "moodboard-os",
+    title: "Moodboard OS",
+    dateCreated: "2025-09-10",
+    eraLabel: "First Semester Build",
+    medium: "web-ui",
+    emotionTag: "Hyped",
+    initialDriveNote:
+      "Finally built it — a moodboard that feels like a tiny operating system. The toggles actually work!",
+    audioUrl: "/audio/moodboard-os.mp3",
+    audioMeta: {
+      durationSeconds: 21,
+      recordedAt: "2025-09-10T21:52:00",
+      recordedOn: "Laptop mic, studio room",
+    },
+    mediaPreview: {
+      kind: "interactive-ui",
+      component: "moodboard-os",
+      poster: digitalWaves,
+      alt: "Interactive moodboard interface with palette and filter toggles",
+    },
+    tools: ["Figma", "React", "Tailwind"],
+  },
+  {
+    id: "chromatic-burst",
+    title: "Chromatic Burst",
+    dateCreated: "2024-07-28",
+    eraLabel: "Quiet Rebuild",
+    medium: "traditional-digital",
+    emotionTag: "Raw",
+    initialDriveNote:
+      "Didn't want to think. Just wanted colour everywhere and my hands moving.",
+    audioUrl: null,
+    audioMeta: {
+      durationSeconds: 0,
+      recordedAt: "2024-07-28T15:00:00",
+      missingReason: "No memo was recorded — the phone was out of storage that day.",
+    },
+    mediaPreview: {
+      kind: "image",
+      src: abstractPaint,
+      alt: "Abstract canvas with vivid, layered brushstrokes",
+    },
+    tools: ["Acrylic on canvas", "Photographed and colour-corrected"],
+    retrospectiveNotes: [
+      {
+        writtenAt: "2025-02-14",
+        note: "I wish I had recorded something. This is the one piece where I only have hindsight.",
+      },
+    ],
+  },
+];
+
+/** Newest first — the order used across the portfolio. */
+export const artworksByDate = [...artworks].sort((a, b) =>
+  b.dateCreated.localeCompare(a.dateCreated),
+);
+
+export function getArtworkById(id: string | undefined): Artwork | undefined {
+  return artworks.find((a) => a.id === id);
+}
+
+/** A still image for any medium (used for thumbnails and hover previews). */
+export function getCoverImage(artwork: Artwork): string {
+  const p = artwork.mediaPreview;
+  return p.kind === "image" ? p.src : p.poster;
+}
+
+export function formatArtworkDate(iso: string, style: "short" | "long" = "short"): string {
+  const d = new Date(iso.length === 10 ? `${iso}T12:00:00` : iso);
+  return d.toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: style === "long" ? "long" : "short",
+    year: "numeric",
+  });
+}
+
+export function formatRecordedTime(iso: string): string {
+  return new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+}
+
+export function formatDuration(totalSeconds: number): string {
+  const s = Math.max(0, Math.floor(totalSeconds));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+}

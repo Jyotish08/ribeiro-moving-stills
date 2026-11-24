@@ -1,78 +1,83 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
+import { Mic, MicOff } from "lucide-react";
+import { MediumBadge } from "./MediumBadge";
+import {
+  formatArtworkDate,
+  formatDuration,
+  getCoverImage,
+  type Artwork,
+} from "@/data/artworks";
 
 interface ProjectListItemProps {
-  id: string;
-  title: string;
-  tags: string[];
-  year: string;
-  image: string;
-  index: number;
+  artwork: Artwork;
 }
 
-export function ProjectListItem({ 
-  id, 
-  title, 
-  tags, 
-  year, 
-  image,
-}: ProjectListItemProps) {
+export function ProjectListItem({ artwork }: ProjectListItemProps) {
   const [isHovered, setIsHovered] = useState(false);
+  const { id, title, eraLabel, dateCreated, medium, emotionTag, initialDriveNote, audioUrl, audioMeta, mediaPreview } = artwork;
+  const tone = isHovered ? "text-accent-foreground" : "text-muted-foreground";
 
   return (
     <Link
       to={`/work/${id}`}
-      className={`group block border-b border-separator transition-colors duration-300 ${
-        isHovered ? 'bg-accent' : ''
-      }`}
+      className={`group block border-b border-separator transition-colors duration-300 ${isHovered ? "bg-accent" : ""}`}
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
+      onFocus={() => setIsHovered(true)}
+      onBlur={() => setIsHovered(false)}
     >
-      <div className="container-wide py-5 md:py-6">
-        <div className="flex items-center justify-between gap-4">
-          {/* Title */}
-          <h3 className={`flex-1 text-lg md:text-xl lg:text-2xl font-sans uppercase tracking-wide transition-colors duration-300 ${
-            isHovered ? 'text-accent-foreground' : 'text-foreground'
-          }`}>
-            {title}
-          </h3>
-
-          {/* Tags */}
-          <div className="hidden sm:flex items-center gap-2">
-            {tags.map((tag) => (
-              <span
-                key={tag}
-                className={`text-[10px] md:text-xs uppercase tracking-widest px-3 py-1 border transition-colors duration-300 ${
-                  isHovered 
-                    ? 'border-accent-foreground text-accent-foreground' 
-                    : 'border-separator text-muted-foreground'
-                }`}
-              >
-                {tag}
-              </span>
-            ))}
+      <div className="container-wide py-6 md:py-8">
+        <div className="flex items-center justify-between gap-4 md:gap-8">
+          {/* Title, era/date, initial drive */}
+          <div className="flex-1 min-w-0">
+            <h3
+              className={`text-lg md:text-xl lg:text-2xl font-sans uppercase tracking-wide transition-colors duration-300 ${
+                isHovered ? "text-accent-foreground" : "text-foreground"
+              }`}
+            >
+              {title}
+            </h3>
+            <p className={`mt-1.5 text-[10px] md:text-xs uppercase tracking-widest transition-colors duration-300 ${tone}`}>
+              {eraLabel} · {formatArtworkDate(dateCreated)}
+            </p>
+            <p
+              className={`hidden md:block mt-3 max-w-xl text-sm italic truncate transition-colors duration-300 ${
+                isHovered ? "text-accent-foreground/80" : "text-foreground/60"
+              }`}
+            >
+              “{initialDriveNote}”
+            </p>
           </div>
 
-          {/* Year */}
-          <span className={`text-xs md:text-sm uppercase tracking-widest transition-colors duration-300 ${
-            isHovered ? 'text-accent-foreground' : 'text-muted-foreground'
-          }`}>
-            {year}
+          {/* Medium + feeling */}
+          <div className={`hidden sm:flex items-center gap-2 transition-colors duration-300 ${tone}`}>
+            <MediumBadge medium={medium} />
+            <span className="hidden lg:inline text-[10px] md:text-xs uppercase tracking-widest px-2.5 py-1 border border-current">
+              {emotionTag}
+            </span>
+          </div>
+
+          {/* Voice memo indicator */}
+          <span
+            className={`flex items-center gap-1.5 text-xs tabular-nums transition-colors duration-300 ${tone}`}
+            aria-label={audioUrl ? `Voice memo, ${formatDuration(audioMeta.durationSeconds)}` : "No voice memo"}
+          >
+            {audioUrl ? <Mic size={14} aria-hidden /> : <MicOff size={14} aria-hidden />}
+            {audioUrl ? formatDuration(audioMeta.durationSeconds) : "—"}
           </span>
 
-          {/* Hover Image */}
-          <div 
-            className={`fixed right-8 lg:right-32 top-1/2 -translate-y-1/2 w-64 lg:w-80 aspect-[3/4] pointer-events-none z-40 transition-all duration-300 ${
-              isHovered 
-                ? "opacity-100 translate-x-0" 
-                : "opacity-0 translate-x-4"
+          {/* Hover preview */}
+          <div
+            className={`hidden md:block fixed right-8 lg:right-32 top-1/2 -translate-y-1/2 w-64 lg:w-80 aspect-[3/4] pointer-events-none z-40 transition-all duration-300 ${
+              isHovered ? "opacity-100 translate-x-0" : "opacity-0 translate-x-4"
             }`}
           >
-            <img
-              src={image}
-              alt={title}
-              className="w-full h-full object-cover"
-            />
+            {mediaPreview.kind === "video" && isHovered ? (
+              <video src={mediaPreview.src} poster={mediaPreview.poster} autoPlay muted loop playsInline className="w-full h-full object-cover" />
+            ) : (
+              <img src={getCoverImage(artwork)} alt={mediaPreview.alt} className="w-full h-full object-cover" />
+            )}
           </div>
         </div>
       </div>
