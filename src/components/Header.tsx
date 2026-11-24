@@ -1,7 +1,8 @@
 import { useState, useEffect } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { Menu, X, Sun, Moon } from "lucide-react";
+import { Menu, X, Sun, Moon, Mic } from "lucide-react";
 import { useTheme } from "next-themes";
+import { Button } from "./ui/button";
 
 const navItems = [
   { label: "Projects", path: "/work" },
@@ -25,7 +26,7 @@ export function Header({ revealMode = false }: HeaderProps) {
   }, []);
 
   useEffect(() => {
-    if (!revealMode) {
+    if (!revealMode || window.matchMedia("(hover: none)").matches || window.innerWidth < 768) {
       setIsVisible(true);
       return;
     }
@@ -44,6 +45,7 @@ export function Header({ revealMode = false }: HeaderProps) {
 
   return (
     <header 
+      onFocusCapture={() => setIsVisible(true)}
       className={`fixed top-0 left-0 right-0 z-50 transition-all duration-500 ${
         isVisible 
           ? 'opacity-100 translate-y-0' 
@@ -78,7 +80,10 @@ export function Header({ revealMode = false }: HeaderProps) {
           </nav>
 
           {/* Right - Theme Toggle */}
-          <div className="hidden md:flex items-center">
+          <div className="hidden md:flex items-center gap-3">
+            <Button asChild variant="ghost" size="sm" className="text-xs">
+              <Link to="/capture"><Mic aria-hidden /> Quick Spark</Link>
+            </Button>
             <button
               onClick={toggleTheme}
               className="p-2 text-foreground/60 hover:text-foreground transition-colors"
@@ -90,6 +95,9 @@ export function Header({ revealMode = false }: HeaderProps) {
 
           {/* Mobile Menu Button */}
           <div className="md:hidden flex items-center gap-2">
+            <Button asChild variant="ghost" size="sm" className="text-xs px-2">
+              <Link to="/capture" onClick={() => setIsMenuOpen(false)}><Mic aria-hidden /> Quick Spark</Link>
+            </Button>
             <button
               onClick={toggleTheme}
               className="p-2 text-foreground/60 hover:text-foreground transition-colors"

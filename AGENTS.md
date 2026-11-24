@@ -9,3 +9,6 @@
 - Sample memo audio lives in `public/audio/`, sample video in `public/video/`.
 - Creative lineage uses optional status, parentId and branchNote on the existing flat Artwork records; cycle-safe pure helpers in `lineage.ts` drive separate shelves and bounded comparisons, keeping archives backward-compatible without a canvas.
 - New entry validation is shared by the form and store through `canCreateEntry`, so lightweight Sparks and complete pieces follow the same rules at both entry points.
+- The app-level AudioQueueProvider owns queue playback and the audio element outside routes; navigation and shelf changes must not reset it.
+- Quick capture adapts input to the existing Spark schema through `buildSparkInput` and saves through `addArtwork`, preserving the shared IndexedDB store and lineage rules.
+- Home-screen installation is manifest-only with local icons; do not add offline caching or an app-shell service worker unless explicitly requested.

@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import { Layout } from "@/components/Layout";
 import { ProjectListItem } from "@/components/ProjectListItem";
 import { NewEntrySheet } from "@/components/NewEntrySheet";
-import { MemoQueuePlayer } from "@/components/MemoQueuePlayer";
+import { useAudioQueue } from "@/context/AudioQueueContext";
 import { Button } from "@/components/ui/button";
 import { filterByStatus } from "@/data/lineage";
 import {
@@ -34,7 +34,6 @@ import {
   type ArtworkFilter,
   type FilterDimension,
 } from "@/data/filters";
-import type { Artwork } from "@/data/artworks";
 import { cn } from "@/lib/utils";
 
 const DIMENSIONS: FilterDimension[] = ["medium", "era", "emotion"];
@@ -55,7 +54,7 @@ const Work = () => {
   const [shelf, setShelf] = useState<"piece" | "spark">("piece");
   const [dimension, setDimension] = useState<FilterDimension>("medium");
   const [filter, setFilter] = useState<ArtworkFilter | null>(null);
-  const [queue, setQueue] = useState<Artwork[] | null>(null);
+  const { startQueue } = useAudioQueue();
   const [busy, setBusy] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -173,7 +172,7 @@ const Work = () => {
       {/* Filters + continuous playback */}
       <section className="container-wide pb-8 space-y-4" aria-label="Filter pieces">
         <div className="flex gap-6 border-b border-separator pb-4" role="tablist" aria-label="Portfolio shelf">
-          {(["piece", "spark"] as const).map((value) => <Button key={value} variant="ghost" role="tab" aria-selected={shelf === value} onClick={() => { setShelf(value); setFilter(null); setQueue(null); }} className={cn("rounded-none border-b-2 text-sm uppercase tracking-widest", shelf === value ? "border-accent text-foreground" : "border-transparent text-muted-foreground")}>{value === "piece" ? "Works" : "Sparks"}<span className="text-muted-foreground tabular-nums">{filterByStatus(artworksByDate, value).length}</span></Button>)}
+          {(["piece", "spark"] as const).map((value) => <Button key={value} variant="ghost" role="tab" aria-selected={shelf === value} onClick={() => { setShelf(value); setFilter(null); }} className={cn("rounded-none border-b-2 text-sm uppercase tracking-widest", shelf === value ? "border-accent text-foreground" : "border-transparent text-muted-foreground")}>{value === "piece" ? "Works" : "Sparks"}<span className="text-muted-foreground tabular-nums">{filterByStatus(artworksByDate, value).length}</span></Button>)}
         </div>
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-5" role="tablist" aria-label="Filter by">
@@ -193,15 +192,15 @@ const Work = () => {
               </button>
             ))}
           </div>
-          <button
+          <Button variant="ghost"
             type="button"
-            onClick={() => setQueue(playable)}
+            onClick={() => startQueue(playable)}
             disabled={playable.length === 0}
             className="inline-flex items-center gap-2 text-xs uppercase tracking-widest text-foreground hover-highlight disabled:opacity-40 disabled:pointer-events-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <Play size={13} fill="currentColor" aria-hidden /> Play memos in view
             <span className="text-muted-foreground tabular-nums">({playable.length})</span>
-          </button>
+          </Button>
         </div>
         <div className="flex flex-wrap gap-2">
           <button type="button" aria-pressed={!activeFilter} onClick={() => setFilter(null)} className={pill(!activeFilter)}>
@@ -241,10 +240,8 @@ const Work = () => {
           <p className="container-wide py-16 text-muted-foreground">{shelf === "spark" && !activeFilter ? "No dormant Sparks yet." : "Nothing matches this filter yet."}</p>
         )}
       </section>
-      {queue && <div className="h-16" aria-hidden />}
 
       <NewEntrySheet key={shelf} open={newOpen} onOpenChange={setNewOpen} initialStatus={shelf} />
-      {queue && <MemoQueuePlayer key={queue.map((a) => a.id).join("|")} queue={queue} onClose={() => setQueue(null)} />}
     </Layout>
   );
 };

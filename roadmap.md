@@ -14,3 +14,10 @@
 - [x] Separate Works / Sparks shelves and lightweight Spark creation
 - [x] Pre-linked branching, lineage strip, and direction comparison
 - [x] Full test suite and browser verification
+
+# Roadmap — App-shell upgrades
+
+- [x] Persistent global memo queue across pages and tabs
+- [x] Manifest-only home-screen installation with app icons
+- [x] Quick Spark route with tap/hold voice capture and optional media
+- [x] Existing tests, capture tests, and end-to-end browser checks

@@ -3,6 +3,7 @@ import { Mic, Square, RotateCcw, Check, MicOff, AlertCircle } from "lucide-react
 import { VoiceMemoPlayer } from "./VoiceMemoPlayer";
 import { formatDuration } from "@/data/artworks";
 import { blobToDataUrl } from "@/lib/media";
+import { Button } from "./ui/button";
 
 export interface RecordedTake {
   /** data: URL, safe to persist and to pass to VoiceMemoPlayer. */
@@ -19,6 +20,9 @@ interface VoiceRecorderProps {
   confirmLabel?: string;
   /** Recording stops automatically after this many seconds (keeps storage small). */
   maxSeconds?: number;
+  /** Quick capture accepts a stopped take immediately, without a confirmation step. */
+  quickCapture?: boolean;
+  onBusyChange?: (busy: boolean) => void;
 }
 
 type RecorderState = "idle" | "requesting" | "recording" | "preview" | "permission-denied" | "unsupported" | "error";
@@ -34,7 +38,7 @@ function isSupported() {
   return typeof window !== "undefined" && !!navigator.mediaDevices?.getUserMedia && typeof MediaRecorder !== "undefined";
 }
 
-export function VoiceRecorder({ onConfirm, onCancel, confirmLabel = "Use this take", maxSeconds = 180 }: VoiceRecorderProps) {
+export function VoiceRecorder({ onConfirm, onCancel, confirmLabel = "Use this take", maxSeconds = 180, quickCapture = false, onBusyChange }: VoiceRecorderProps) {
   const [state, setState] = useState<RecorderState>(() => (isSupported() ? "idle" : "unsupported"));
   const [elapsed, setElapsed] = useState(0);
   const [take, setTake] = useState<RecordedTake | null>(null);
@@ -44,6 +48,13 @@ export function VoiceRecorder({ onConfirm, onCancel, confirmLabel = "Use this ta
   const chunksRef = useRef<Blob[]>([]);
   const startedAtRef = useRef(0);
   const tickRef = useRef<number>();
+  const mountedRef = useRef(true);
+  const pointerRef = useRef<{ started: number; starting: boolean } | null>(null);
+  const stopRequestedRef = useRef(false);
+
+  useEffect(() => {
+    onBusyChange?.(state === "requesting" || state === "recording");
+  }, [state, onBusyChange]);
 
   const stopStream = () => {
     streamRef.current?.getTracks().forEach((t) => t.stop());
@@ -51,10 +62,14 @@ export function VoiceRecorder({ onConfirm, onCancel, confirmLabel = "Use this ta
   };
 
   useEffect(
-    () => () => {
+    () => {
+      mountedRef.current = true;
+      return () => {
+      mountedRef.current = false;
       window.clearInterval(tickRef.current);
       if (recorderRef.current?.state === "recording") recorderRef.current.stop();
       stopStream();
+      };
     },
     [],
   );
@@ -65,6 +80,7 @@ export function VoiceRecorder({ onConfirm, onCancel, confirmLabel = "Use this ta
   }, []);
 
   const start = async () => {
+    stopRequestedRef.current = false;
     setState("requesting");
     setTake(null);
     let stream: MediaStream;
@@ -73,6 +89,10 @@ export function VoiceRecorder({ onConfirm, onCancel, confirmLabel = "Use this ta
     } catch (err) {
       const name = (err as DOMException)?.name;
       setState(name === "NotAllowedError" || name === "SecurityError" ? "permission-denied" : "error");
+      return;
+    }
+    if (!mountedRef.current) {
+      stream.getTracks().forEach((t) => t.stop());
       return;
     }
     streamRef.current = stream;
@@ -88,6 +108,8 @@ export function VoiceRecorder({ onConfirm, onCancel, confirmLabel = "Use this ta
     };
     recorder.onstop = async () => {
       stopStream();
+      if (!mountedRef.current) return;
+      setState("requesting");
       const durationSeconds = Math.max(1, Math.round((performance.now() - startedAtRef.current) / 1000));
       const type = recorder.mimeType || mimeType || "audio/webm";
       const blob = new Blob(chunksRef.current, { type });
@@ -97,8 +119,11 @@ export function VoiceRecorder({ onConfirm, onCancel, confirmLabel = "Use this ta
       }
       try {
         const audioUrl = await blobToDataUrl(blob);
-        setTake({ audioUrl, durationSeconds, recordedAt: startedAtIso, mimeType: type });
+        if (!mountedRef.current) return;
+        const recordedTake = { audioUrl, durationSeconds, recordedAt: startedAtIso, mimeType: type };
+        setTake(recordedTake);
         setState("preview");
+        if (quickCapture) onConfirm(recordedTake);
       } catch {
         setState("error");
       }
@@ -113,6 +138,7 @@ export function VoiceRecorder({ onConfirm, onCancel, confirmLabel = "Use this ta
       setElapsed(secs);
       if (secs >= maxSeconds) stop();
     }, 200);
+    if (stopRequestedRef.current) stop();
   };
 
   if (state === "unsupported") {
@@ -161,6 +187,7 @@ export function VoiceRecorder({ onConfirm, onCancel, confirmLabel = "Use this ta
           audioMeta={{ durationSeconds: take.durationSeconds, recordedAt: take.recordedAt, recordedOn: "Just now, in the browser" }}
         />
         <div className="flex flex-wrap items-center gap-6">
+          {!quickCapture && <>
           <button
             type="button"
             onClick={() => onConfirm(take)}
@@ -168,6 +195,7 @@ export function VoiceRecorder({ onConfirm, onCancel, confirmLabel = "Use this ta
           >
             <Check size={14} aria-hidden /> {confirmLabel}
           </button>
+          </>}
           <TextButton onClick={start}>
             <RotateCcw size={14} aria-hidden /> Re-record
           </TextButton>
@@ -178,6 +206,40 @@ export function VoiceRecorder({ onConfirm, onCancel, confirmLabel = "Use this ta
   }
 
   const recording = state === "recording";
+  if (quickCapture) {
+    return (
+      <div className="flex flex-col items-center gap-5 py-5" aria-live="polite">
+        <Button
+          type="button"
+          disabled={state === "requesting"}
+          aria-label={recording ? "Stop recording" : "Hold or Tap to Speak"}
+          className="w-40 h-40 sm:w-48 sm:h-48 shrink-0 rounded-full bg-accent text-accent-foreground [&_svg]:size-12 touch-none select-none"
+          onPointerDown={(e) => {
+            if (e.button !== 0) return;
+            e.currentTarget.setPointerCapture(e.pointerId);
+            pointerRef.current = { started: performance.now(), starting: !recording };
+            if (recording) stop();
+            else start();
+          }}
+          onPointerUp={() => {
+            const gesture = pointerRef.current;
+            pointerRef.current = null;
+            if (gesture?.starting && performance.now() - gesture.started >= 350) {
+              stopRequestedRef.current = true;
+              stop();
+            }
+          }}
+          onPointerCancel={() => { stopRequestedRef.current = true; pointerRef.current = null; stop(); }}
+          onClick={(e) => { if (e.detail === 0) { if (recording) stop(); else start(); } }}
+        >
+          {recording ? <Square fill="currentColor" aria-hidden /> : <Mic aria-hidden />}
+        </Button>
+        <p className="font-display text-xl text-center">
+          {recording ? `Recording · ${formatDuration(elapsed)}` : state === "requesting" ? "Preparing your memo…" : "Hold or Tap to Speak"}
+        </p>
+      </div>
+    );
+  }
   return (
     <div className="border border-separator p-5 md:p-8">
       <div className="flex items-center gap-4 md:gap-6">
