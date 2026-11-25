@@ -5,7 +5,8 @@ import watercolorFlora from "@/assets/watercolor-flora.jpg";
 import synthwavePalm from "@/assets/synthwave-palm.jpg";
 import holographicBust from "@/assets/holographic-bust.jpg";
 import forestDeer from "@/assets/forest-deer.jpg";
-import { artworks as seedArtworks, formatArtworkDate, type Artwork, type AudioMeta, type RevisitMemo } from "./artworks";
+import { artworks as seedArtworks, formatArtworkDate, type Artwork, type AudioMeta, type RevisitMemo, type VoicePin } from "./artworks";
+import { nextResurfaceStep } from "./resurface";
 import { idbDelete, idbGet, idbSet, requestPersistentStorage } from "@/lib/db";
 
 /**
@@ -41,6 +42,12 @@ function resolveSrc(src: string): string {
 export interface VoiceMemo {
   audioUrl: string;
   audioMeta: AudioMeta;
+  sealedUntil?: string;
+}
+
+export interface ResurfaceState {
+  lastResurfacedAt: string;
+  resurfaceStep: number;
 }
 
 export interface StoredState {
@@ -50,6 +57,10 @@ export interface StoredState {
   memos: Record<string, VoiceMemo>;
   /** Revisit notes recorded in the browser, keyed by artwork id. Append-only. */
   revisits: Record<string, RevisitMemo[]>;
+  /** Spaced-repetition resurface/snooze state, keyed by artwork id. */
+  resurfaces?: Record<string, ResurfaceState>;
+  /** Spatial voice pins recorded on artwork media, keyed by artwork id. */
+  pins?: Record<string, VoicePin[]>;
 }
 
 export const EMPTY_STATE: StoredState = { entries: [], memos: {}, revisits: {} };
@@ -57,11 +68,18 @@ export const EMPTY_STATE: StoredState = { entries: [], memos: {}, revisits: {} }
 /** Fill in missing fields from older saves (Stage 2 had no `revisits`). */
 export function normalizeState(raw: Partial<StoredState> | null | undefined): StoredState {
   if (!raw || typeof raw !== "object") return EMPTY_STATE;
-  return {
+  const base: StoredState = {
     entries: Array.isArray(raw.entries) ? raw.entries : [],
     memos: raw.memos && typeof raw.memos === "object" ? raw.memos : {},
     revisits: raw.revisits && typeof raw.revisits === "object" ? raw.revisits : {},
   };
+  if (raw.resurfaces && typeof raw.resurfaces === "object" && Object.keys(raw.resurfaces).length > 0) {
+    base.resurfaces = raw.resurfaces;
+  }
+  if (raw.pins && typeof raw.pins === "object" && Object.keys(raw.pins).length > 0) {
+    base.pins = raw.pins;
+  }
+  return base;
 }
 
 const byRecordedAt = (a: RevisitMemo, b: RevisitMemo) => a.recordedAt.localeCompare(b.recordedAt);
@@ -75,15 +93,30 @@ function unionRevisits(a: RevisitMemo[] = [], b: RevisitMemo[] = []): RevisitMem
 export function mergeArtworks(seed: Artwork[], state: StoredState): Artwork[] {
   const apply = (a: Artwork): Artwork => {
     const memo = state.memos[a.id];
+    const resurface = state.resurfaces?.[a.id];
     const p = a.mediaPreview;
     const mediaPreview =
       p.kind === "image" ? { ...p, src: resolveSrc(p.src) } : { ...p, poster: resolveSrc(p.poster) };
     const revisitMemos = unionRevisits(a.revisitMemos, state.revisits[a.id]);
+    const storedPins = state.pins?.[a.id];
+    const voicePins = storedPins?.length
+      ? [...(a.voicePins ?? []), ...storedPins.filter((p) => !(a.voicePins ?? []).some((ap) => ap.id === p.id))]
+      : a.voicePins;
     return {
       ...a,
       mediaPreview,
-      ...(memo ? { audioUrl: memo.audioUrl, audioMeta: memo.audioMeta } : {}),
+      ...(memo
+        ? {
+            audioUrl: memo.audioUrl,
+            audioMeta: memo.audioMeta,
+            ...(memo.sealedUntil ? { sealedUntil: memo.sealedUntil } : {}),
+          }
+        : {}),
       ...(revisitMemos.length ? { revisitMemos } : {}),
+      ...(resurface
+        ? { lastResurfacedAt: resurface.lastResurfacedAt, resurfaceStep: resurface.resurfaceStep }
+        : {}),
+      ...(voicePins?.length ? { voicePins } : {}),
     };
   };
   const all = [...state.entries, ...seed].map(apply);
@@ -95,7 +128,9 @@ export function hasLocalChanges(state: StoredState): boolean {
   return (
     state.entries.length > 0 ||
     Object.keys(state.memos).length > 0 ||
-    Object.values(state.revisits).some((r) => r.length > 0)
+    Object.values(state.revisits).some((r) => r.length > 0) ||
+    Object.keys(state.resurfaces ?? {}).length > 0 ||
+    Object.values(state.pins ?? {}).some((p) => p.length > 0)
   );
 }
 
@@ -221,8 +256,18 @@ export function mergeImported(current: StoredState, incoming: StoredState): { st
     revisitCount += revisits[id].length - before;
   }
 
+  const resurfaces =
+    current.resurfaces || incoming.resurfaces
+      ? { ...(incoming.resurfaces ?? {}), ...(current.resurfaces ?? {}) }
+      : undefined;
+
   return {
-    state: { entries: [...newEntries, ...current.entries], memos, revisits },
+    state: {
+      entries: [...newEntries, ...current.entries],
+      memos,
+      revisits,
+      ...(resurfaces && Object.keys(resurfaces).length > 0 ? { resurfaces } : {}),
+    },
     added: { entries: newEntries.length, memos: newMemoIds.length, revisits: revisitCount },
   };
 }
@@ -370,6 +415,37 @@ export async function addRevisitMemo(
   };
   await commit(withRevisitMemo(state, artworkId, revisit));
   return revisit;
+}
+
+/** Advance/dismiss the spaced-repetition resurfacing reminder for a piece. */
+export async function snoozeResurface(artworkId: string, now = new Date()): Promise<void> {
+  await hydrated;
+  const artwork = merged.find((a) => a.id === artworkId);
+  if (!artwork) return;
+  const resurfaces = {
+    ...(state.resurfaces ?? {}),
+    [artworkId]: {
+      lastResurfacedAt: now.toISOString(),
+      resurfaceStep: nextResurfaceStep(artwork.resurfaceStep),
+    },
+  };
+  await commit({ ...state, resurfaces });
+}
+
+/** Add a spatial voice pin to an artwork's media. */
+export async function addVoicePin(artworkId: string, pin: Omit<VoicePin, "id">): Promise<VoicePin> {
+  await hydrated;
+  const newPin: VoicePin = {
+    ...pin,
+    id: `pin-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+  };
+  const existing = state.pins?.[artworkId] ?? [];
+  const pins = {
+    ...(state.pins ?? {}),
+    [artworkId]: [...existing, newPin],
+  };
+  await commit({ ...state, pins });
+  return newPin;
 }
 
 export async function resetDemoData() {

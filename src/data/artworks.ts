@@ -62,6 +62,16 @@ export interface AiRecipe {
   tools?: string;
 }
 
+/** A spatial voice note pinned to a coordinate on an artwork's image or screenshot. */
+export interface VoicePin {
+  id: string;
+  xPct: number;
+  yPct: number;
+  audioUrl: string;
+  durationSec: number;
+  label?: string;
+}
+
 export interface Artwork {
   id: string;
   /** Older entries without a status are finished pieces. */
@@ -91,6 +101,16 @@ export interface Artwork {
   /** Live site to embed, used when medium === "web-ui". */
   liveUrl?: string;
   aiRecipe?: AiRecipe;
+  /** ISO date string; if in the future, the original voice memo is time-locked. */
+  sealedUntil?: string;
+  /** ISO timestamp/date of when the piece was last surfaced or snoozed. */
+  lastResurfacedAt?: string;
+  /** Spaced-repetition interval step (0 = 7d, 1 = 30d, 2 = 90d, 3 = 365d). */
+  resurfaceStep?: number;
+  /** Spatial voice notes pinned directly onto the artwork media. */
+  voicePins?: VoicePin[];
+  /** When true, opens in Blind Reveal mode by default. */
+  blindRevealDefault?: boolean;
 }
 
 export const artworks: Artwork[] = [

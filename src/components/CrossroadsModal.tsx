@@ -32,7 +32,7 @@ export function CrossroadsModal({ open, onOpenChange, parent, directions }: Cros
         </DialogHeader>
         <div className="border-b border-separator pb-6 space-y-3">
           <p className="text-label">Root / Parent · Recorded when made</p>
-          <VoiceMemoPlayer seed={`root-${parent.id}`} audioUrl={parent.audioUrl} audioMeta={parent.audioMeta} size="compact" label={`${parent.title} original memo`} />
+          <VoiceMemoPlayer seed={`root-${parent.id}`} audioUrl={parent.audioUrl} audioMeta={parent.audioMeta} sealedUntil={parent.sealedUntil} size="compact" label={`${parent.title} original memo`} />
         </div>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6 md:gap-8">
           {[left, right].map((direction, index) => (
@@ -45,7 +45,7 @@ export function CrossroadsModal({ open, onOpenChange, parent, directions }: Cros
               <div className="flex flex-wrap gap-2 items-center text-muted-foreground"><MediumBadge medium={direction.medium} />{direction.emotionTag && <span className="text-label">{direction.emotionTag}</span>}</div>
               <p className="text-sm text-muted-foreground break-words min-h-10">{direction.branchNote || "A new direction."}</p>
               <p className="text-label">Recorded when made</p>
-              <VoiceMemoPlayer seed={`direction-${direction.id}`} audioUrl={direction.audioUrl} audioMeta={direction.audioMeta} size="compact" label={`${direction.title} memo`} />
+              <VoiceMemoPlayer seed={`direction-${direction.id}`} audioUrl={direction.audioUrl} audioMeta={direction.audioMeta} sealedUntil={direction.sealedUntil} size="compact" label={`${direction.title} memo`} />
             </div>
           ))}
         </div>

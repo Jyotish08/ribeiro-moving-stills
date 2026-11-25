@@ -1,11 +1,14 @@
 import { useState, useEffect } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { Menu, X, Sun, Moon, Mic } from "lucide-react";
+import { Menu, X, Sun, Moon, Mic, Globe } from "lucide-react";
 import { useTheme } from "next-themes";
+import { useAuth } from "@/context/AuthContext";
 import { Button } from "./ui/button";
 
 const navItems = [
   { label: "Projects", path: "/work" },
+  { label: "Rooms", path: "/rooms" },
+  { label: "Drift", path: "/drift" },
   { label: "About", path: "/about" },
   { label: "Contact", path: "/contact" },
 ];
@@ -20,6 +23,7 @@ export function Header({ revealMode = false }: HeaderProps) {
   const [mounted, setMounted] = useState(false);
   const location = useLocation();
   const { theme, setTheme } = useTheme();
+  const { user, setAuthOpen } = useAuth();
 
   useEffect(() => {
     setMounted(true);
@@ -84,6 +88,16 @@ export function Header({ revealMode = false }: HeaderProps) {
             <Button asChild variant="ghost" size="sm" className="text-xs">
               <Link to="/capture"><Mic aria-hidden /> Quick Spark</Link>
             </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => setAuthOpen(true)}
+              className="text-xs text-muted-foreground hover:text-foreground"
+            >
+              <Globe size={13} aria-hidden />
+              {user ? "Showcase" : "Sign in to Publish"}
+            </Button>
             <button
               onClick={toggleTheme}
               className="p-2 text-foreground/60 hover:text-foreground transition-colors"
@@ -131,6 +145,16 @@ export function Header({ revealMode = false }: HeaderProps) {
                 {item.label}
               </Link>
             ))}
+            <button
+              type="button"
+              onClick={() => {
+                setIsMenuOpen(false);
+                setAuthOpen(true);
+              }}
+              className="text-left text-xs uppercase tracking-widest text-muted-foreground hover:text-foreground pt-4"
+            >
+              {user ? "Showcase account" : "Sign in to Publish"}
+            </button>
           </nav>
         </div>
       )}

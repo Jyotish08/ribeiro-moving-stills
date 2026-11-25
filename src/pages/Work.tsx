@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import { Plus, Play, Download, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { Layout } from "@/components/Layout";
@@ -22,10 +23,12 @@ import {
   exportArchive,
   importArchive,
   resetDemoData,
+  snoozeResurface,
   todayISODate,
   useArtworks,
   useHasLocalChanges,
 } from "@/data/artworkStore";
+import { formatResurfaceBannerText, getDueResurfacePiece } from "@/data/resurface";
 import {
   FILTER_DIMENSION_LABELS,
   filterArtworks,
@@ -59,6 +62,7 @@ const Work = () => {
   const fileRef = useRef<HTMLInputElement>(null);
 
   const shelfArtworks = useMemo(() => filterByStatus(artworksByDate, shelf), [artworksByDate, shelf]);
+  const duePiece = useMemo(() => getDueResurfacePiece(artworksByDate), [artworksByDate]);
   const options = useMemo(() => filterOptions(shelfArtworks, dimension), [shelfArtworks, dimension]);
   // A filter whose value vanished (e.g. after a reset) falls back to showing everything.
   const activeFilter =
@@ -106,6 +110,31 @@ const Work = () => {
 
   return (
     <Layout showEchelonFooter>
+      {duePiece && (
+        <aside className="container-wide pt-8 md:pt-10" aria-label="Memory resurfacing">
+          <div className="border border-separator px-5 py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+            <p className="font-serif italic text-base md:text-lg text-foreground/90">
+              {formatResurfaceBannerText(duePiece)}
+            </p>
+            <div className="flex items-center gap-6 shrink-0">
+              <Link
+                to={`/work/${duePiece.id}`}
+                className="text-xs uppercase tracking-widest text-accent hover-highlight focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                Listen now
+              </Link>
+              <button
+                type="button"
+                onClick={() => snoozeResurface(duePiece.id)}
+                className="text-xs uppercase tracking-widest text-muted-foreground hover-highlight focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                Snooze
+              </button>
+            </div>
+          </div>
+        </aside>
+      )}
+
       {/* Header */}
       <section className="container-wide pt-16 md:pt-24 pb-12 md:pb-16">
         <h1 className="font-display text-6xl md:text-8xl lg:text-9xl font-bold tracking-tight">

@@ -1,6 +1,7 @@
-import type { MediaPreview as MediaPreviewData } from "@/data/artworks";
+import type { MediaPreview as MediaPreviewData, VoicePin } from "@/data/artworks";
 import { MoodboardOSPreview } from "./previews/MoodboardOSPreview";
 import { LiveSiteFrame } from "./LiveSiteFrame";
+import { SpatialPinOverlay } from "./SpatialPinOverlay";
 
 const INTERACTIVE_PREVIEWS = {
   "moodboard-os": MoodboardOSPreview,
@@ -13,9 +14,23 @@ interface MediaPreviewProps {
   /** Live website for Web/UI pieces; shown in a browser frame with the preview as fallback. */
   liveUrl?: string;
   title?: string;
+  /** Spatial voice pins overlaid on images and web-UI screenshots. */
+  pins?: VoicePin[];
+  placingPin?: boolean;
+  hidePins?: boolean;
+  onAddPin?: (pin: Omit<VoicePin, "id">) => Promise<void> | void;
 }
 
-export function MediaPreview({ preview, mode = "full", liveUrl, title = "" }: MediaPreviewProps) {
+export function MediaPreview({
+  preview,
+  mode = "full",
+  liveUrl,
+  title = "",
+  pins = [],
+  placingPin = false,
+  hidePins = false,
+  onAddPin,
+}: MediaPreviewProps) {
   if (mode === "background") {
     const cls = "absolute inset-0 w-full h-full object-cover";
     if (preview.kind === "video") {
@@ -27,19 +42,34 @@ export function MediaPreview({ preview, mode = "full", liveUrl, title = "" }: Me
     return <img src={src} alt={preview.alt} className={cls} />;
   }
 
+  const full = <FullPreview preview={preview} pins={pins} placingPin={placingPin} hidePins={hidePins} onAddPin={onAddPin} />;
   if (liveUrl) {
-    return <LiveSiteFrame url={liveUrl} title={title} fallback={<FullPreview preview={preview} />} />;
+    return <LiveSiteFrame url={liveUrl} title={title} fallback={full} />;
   }
-  return <FullPreview preview={preview} />;
+  return full;
 }
 
-function FullPreview({ preview }: { preview: MediaPreviewData }) {
+function FullPreview({
+  preview,
+  pins,
+  placingPin,
+  hidePins,
+  onAddPin,
+}: {
+  preview: MediaPreviewData;
+  pins: VoicePin[];
+  placingPin: boolean;
+  hidePins: boolean;
+  onAddPin?: (pin: Omit<VoicePin, "id">) => Promise<void> | void;
+}) {
   switch (preview.kind) {
     case "image":
       return (
-        <div className="image-reveal">
-          <img src={preview.src} alt={preview.alt} className="w-full" />
-        </div>
+        <SpatialPinOverlay pins={pins} placing={placingPin} hidden={hidePins} onAddPin={onAddPin}>
+          <div className="image-reveal">
+            <img src={preview.src} alt={preview.alt} className="w-full" />
+          </div>
+        </SpatialPinOverlay>
       );
     case "video":
       return (
@@ -57,7 +87,11 @@ function FullPreview({ preview }: { preview: MediaPreviewData }) {
       );
     case "interactive-ui": {
       const Component = INTERACTIVE_PREVIEWS[preview.component];
-      return <Component />;
+      return (
+        <SpatialPinOverlay pins={pins} placing={placingPin} hidden={hidePins} onAddPin={onAddPin}>
+          <Component />
+        </SpatialPinOverlay>
+      );
     }
   }
 }

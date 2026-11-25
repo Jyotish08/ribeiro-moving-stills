@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Mic, Square, RotateCcw, Check, MicOff, AlertCircle } from "lucide-react";
+import { Mic, Square, RotateCcw, Check, MicOff, AlertCircle, Lock } from "lucide-react";
 import { VoiceMemoPlayer } from "./VoiceMemoPlayer";
 import { formatDuration } from "@/data/artworks";
 import { blobToDataUrl } from "@/lib/media";
+import { cn } from "@/lib/utils";
 import { Button } from "./ui/button";
 
 export interface RecordedTake {
@@ -12,6 +13,23 @@ export interface RecordedTake {
   /** ISO timestamp of when recording started. */
   recordedAt: string;
   mimeType: string;
+  /** Optional ISO date string (YYYY-MM-DD) locking playback until that date. */
+  sealedUntil?: string;
+}
+
+type SealPreset = "30d" | "6m" | "1y" | "custom";
+
+function formatLocalIsoDate(d: Date): string {
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+
+function addPresetDate(preset: Exclude<SealPreset, "custom">, now = new Date()): string {
+  const d = new Date(now);
+  if (preset === "30d") d.setDate(d.getDate() + 30);
+  else if (preset === "6m") d.setMonth(d.getMonth() + 6);
+  else d.setFullYear(d.getFullYear() + 1);
+  return formatLocalIsoDate(d);
 }
 
 interface VoiceRecorderProps {
@@ -42,6 +60,9 @@ export function VoiceRecorder({ onConfirm, onCancel, confirmLabel = "Use this ta
   const [state, setState] = useState<RecorderState>(() => (isSupported() ? "idle" : "unsupported"));
   const [elapsed, setElapsed] = useState(0);
   const [take, setTake] = useState<RecordedTake | null>(null);
+  const [sealEnabled, setSealEnabled] = useState(false);
+  const [sealPreset, setSealPreset] = useState<SealPreset>("30d");
+  const [customSealDate, setCustomSealDate] = useState(() => addPresetDate("30d"));
 
   const recorderRef = useRef<MediaRecorder | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -83,6 +104,7 @@ export function VoiceRecorder({ onConfirm, onCancel, confirmLabel = "Use this ta
     stopRequestedRef.current = false;
     setState("requesting");
     setTake(null);
+    setSealEnabled(false);
     let stream: MediaStream;
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: true });
@@ -179,6 +201,17 @@ export function VoiceRecorder({ onConfirm, onCancel, confirmLabel = "Use this ta
   }
 
   if (state === "preview" && take) {
+    const resolvedSealUntil = sealEnabled
+      ? sealPreset === "custom"
+        ? customSealDate || undefined
+        : addPresetDate(sealPreset)
+      : undefined;
+    const minCustomDate = (() => {
+      const tomorrow = new Date();
+      tomorrow.setDate(tomorrow.getDate() + 1);
+      return formatLocalIsoDate(tomorrow);
+    })();
+
     return (
       <div className="space-y-4">
         <VoiceMemoPlayer
@@ -186,11 +219,73 @@ export function VoiceRecorder({ onConfirm, onCancel, confirmLabel = "Use this ta
           audioUrl={take.audioUrl}
           audioMeta={{ durationSeconds: take.durationSeconds, recordedAt: take.recordedAt, recordedOn: "Just now, in the browser" }}
         />
+
+        {!quickCapture && (
+          <div className="border border-separator px-4 py-3 space-y-3">
+            <div className="flex items-center justify-between gap-4">
+              <button
+                type="button"
+                role="switch"
+                aria-checked={sealEnabled}
+                onClick={() => setSealEnabled((v) => !v)}
+                className="inline-flex items-center gap-2 text-xs uppercase tracking-widest text-muted-foreground hover:text-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <Lock size={13} className={sealEnabled ? "text-accent" : undefined} aria-hidden />
+                <span>Seal until…</span>
+              </button>
+              {sealEnabled && resolvedSealUntil && (
+                <span className="text-xs text-muted-foreground tabular-nums">{resolvedSealUntil}</span>
+              )}
+            </div>
+
+            {sealEnabled && (
+              <div className="flex flex-wrap items-center gap-2">
+                {(
+                  [
+                    { id: "30d", label: "30 days" },
+                    { id: "6m", label: "6 months" },
+                    { id: "1y", label: "1 year" },
+                    { id: "custom", label: "Custom date" },
+                  ] as const
+                ).map((opt) => {
+                  const active = sealPreset === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => setSealPreset(opt.id)}
+                      className={cn(
+                        "text-[10px] uppercase tracking-widest px-2.5 py-1 border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                        active
+                          ? "bg-accent text-accent-foreground border-accent"
+                          : "border-separator text-muted-foreground hover:text-foreground",
+                      )}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+                {sealPreset === "custom" && (
+                  <input
+                    type="date"
+                    aria-label="Seal unlock date"
+                    min={minCustomDate}
+                    value={customSealDate}
+                    onChange={(e) => setCustomSealDate(e.target.value)}
+                    className="bg-transparent border-b border-separator py-1 text-xs text-foreground focus:outline-none focus:border-accent"
+                  />
+                )}
+              </div>
+            )}
+          </div>
+        )}
+
         <div className="flex flex-wrap items-center gap-6">
           {!quickCapture && <>
           <button
             type="button"
-            onClick={() => onConfirm(take)}
+            onClick={() => onConfirm(resolvedSealUntil ? { ...take, sealedUntil: resolvedSealUntil } : take)}
             className="inline-flex items-center gap-2 bg-accent text-accent-foreground px-5 py-3 text-xs uppercase tracking-widest transition-transform duration-300 hover:scale-[1.02] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
           >
             <Check size={14} aria-hidden /> {confirmLabel}

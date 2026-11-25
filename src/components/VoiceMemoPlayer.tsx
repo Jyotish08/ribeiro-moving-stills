@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Play, Pause, MicOff, RotateCcw, AlertCircle } from "lucide-react";
+import { Play, Pause, MicOff, RotateCcw, AlertCircle, Lock } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
   formatArtworkDate,
@@ -7,12 +7,15 @@ import {
   formatRecordedTime,
   type AudioMeta,
 } from "@/data/artworks";
+import { formatSealDate, isMemoSealed } from "@/data/resurface";
 
 interface VoiceMemoPlayerProps {
   /** Used to give each memo its own (decorative) waveform shape. */
   seed: string;
   audioUrl: string | null;
   audioMeta: AudioMeta;
+  /** Optional ISO date string; if in the future, playback is time-locked. */
+  sealedUntil?: string;
   /** "compact" is used for revisit notes in the timeline. */
   size?: "default" | "compact";
   /** Names this memo for screen readers when several are on a page. */
@@ -39,13 +42,14 @@ function useWaveform(seed: string) {
 
 type Status = "ready" | "playing" | "paused" | "error";
 
-export function VoiceMemoPlayer({ seed, audioUrl, audioMeta, size = "default", label = "voice memo" }: VoiceMemoPlayerProps) {
+export function VoiceMemoPlayer({ seed, audioUrl, audioMeta, sealedUntil, size = "default", label = "voice memo" }: VoiceMemoPlayerProps) {
   const compact = size === "compact";
   const audioRef = useRef<HTMLAudioElement>(null);
   const [status, setStatus] = useState<Status>("ready");
   const [current, setCurrent] = useState(0);
   const [duration, setDuration] = useState(audioMeta.durationSeconds);
   const bars = useWaveform(seed);
+  const { sealed, daysRemaining } = isMemoSealed({ sealedUntil });
 
   useEffect(() => {
     setStatus("ready");
@@ -71,6 +75,45 @@ export function VoiceMemoPlayer({ seed, audioUrl, audioMeta, size = "default", l
             {audioMeta.missingReason ?? "Nothing was recorded when this was made."}
           </p>
         </div>
+      </div>
+    );
+  }
+
+  // Time-locked: audio stays sealed until the unlock date.
+  if (sealed && sealedUntil) {
+    return (
+      <div
+        className={cn("border border-separator", compact ? "p-4 space-y-3" : "p-5 md:p-8 space-y-5")}
+        aria-label={`Sealed ${label}`}
+      >
+        <div className={cn("flex items-center", compact ? "gap-4" : "gap-4 md:gap-6")}>
+          <div
+            aria-hidden
+            className={cn(
+              "shrink-0 rounded-full border border-separator text-muted-foreground flex items-center justify-center",
+              compact ? "w-10 h-10" : "w-14 h-14 md:w-16 md:h-16",
+            )}
+          >
+            <Lock size={compact ? 15 : 20} strokeWidth={1.5} />
+          </div>
+
+          <div className="flex-1 min-w-0 space-y-2">
+            <div className={cn("flex items-center gap-[2px]", compact ? "h-7" : "h-12")} aria-hidden>
+              {bars.map((b, i) => (
+                <span
+                  key={i}
+                  className="flex-1 bg-muted-foreground/20"
+                  style={{ height: `${b * 100}%` }}
+                />
+              ))}
+            </div>
+            <p className="font-serif italic text-sm text-muted-foreground">
+              Sealed until {formatSealDate(sealedUntil)} — {daysRemaining} {daysRemaining === 1 ? "day" : "days"} left
+            </p>
+          </div>
+        </div>
+
+        {recordedLine}
       </div>
     );
   }

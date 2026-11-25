@@ -122,6 +122,7 @@ export function NewEntrySheet({ open, onOpenChange, onCreated, initialStatus = "
       emotionTag: emotionTag.trim(),
       initialDriveNote: drive.trim(),
       audioUrl: take?.audioUrl ?? null,
+      ...(take?.sealedUntil ? { sealedUntil: take.sealedUntil } : {}),
       audioMeta: take
         ? { durationSeconds: take.durationSeconds, recordedAt: take.recordedAt, recordedOn: "Browser recording" }
         : { durationSeconds: 0, recordedAt: now, missingReason: "No memo was recorded when this entry was added." },
