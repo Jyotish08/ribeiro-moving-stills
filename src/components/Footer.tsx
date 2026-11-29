@@ -12,35 +12,24 @@ export function Footer({ variant = "default" }: FooterProps) {
       <footer className="border-t border-separator mt-auto">
         {/* Main Footer Content */}
         <div className="container-wide py-12 md:py-16">
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-8 md:gap-12">
-            {/* Location */}
-            <div className="space-y-3">
-              <p className="text-label">Location</p>
-              <div className="text-sm text-foreground space-y-1">
-                <p>São Paulo, SP</p>
-                <p>Brazil</p>
-              </div>
-            </div>
-
+          <div className="grid grid-cols-2 md:grid-cols-3 gap-8 md:gap-12">
             {/* Gallery */}
             <div className="space-y-3">
-              <p className="text-label">Gallery</p>
+              <p className="text-label">Archive</p>
               <div className="text-sm space-y-1">
                 <Link to="/work" className="block text-foreground hover:text-accent transition-colors">Projects</Link>
+                <Link to="/rooms" className="block text-foreground hover:text-accent transition-colors">Rooms</Link>
                 <Link to="/drift" className="block text-foreground hover:text-accent transition-colors">Drift</Link>
                 <Link to="/about" className="block text-foreground hover:text-accent transition-colors">About</Link>
-                <Link to="/contact" className="block text-foreground hover:text-accent transition-colors">Contact</Link>
               </div>
             </div>
 
-            {/* Contact */}
+            {/* Identity */}
             <div className="space-y-3">
-              <p className="text-label">Contact</p>
+              <p className="text-label">Identity</p>
               <div className="text-sm text-foreground space-y-1">
-                <a href="mailto:hello@jordanstudio.com" className="block hover:text-accent transition-colors">
-                  hello@jordanstudio.com
-                </a>
-                <p>+55 11 9999-9999</p>
+                <p>ARA <span className="text-xs text-muted-foreground">RESEAR</span></p>
+                <p className="text-muted-foreground">Personal Archive & Creative Mirror</p>
               </div>
             </div>
 
@@ -48,7 +37,7 @@ export function Footer({ variant = "default" }: FooterProps) {
             <div className="space-y-3">
               <p className="text-label">Legal</p>
               <div className="text-sm text-muted-foreground space-y-1">
-                <p>© {currentYear} All Rights Reserved</p>
+                <p>© {currentYear} ARA</p>
               </div>
             </div>
           </div>
@@ -62,7 +51,7 @@ export function Footer({ variant = "default" }: FooterProps) {
                 key={i}
                 className="font-display text-6xl md:text-8xl lg:text-[10rem] font-bold text-foreground mx-12"
               >
-                @JORDANSTUDIO
+                ARA
               </span>
             ))}
           </div>
@@ -78,24 +67,23 @@ export function Footer({ variant = "default" }: FooterProps) {
         <div className="flex flex-col md:flex-row justify-between gap-8">
           {/* Left */}
           <div className="space-y-4">
-            <p className="font-display text-xl font-semibold">Jordan Studio</p>
+            <p className="font-display text-xl font-semibold">ARA <span className="text-xs font-sans uppercase tracking-widest text-muted-foreground">RESEAR</span></p>
             <p className="text-muted-foreground text-sm">
-              Design & Illustration
+              Personal Archive & Creative Mirror
             </p>
           </div>
 
           {/* Center */}
           <div className="flex gap-8 text-sm text-muted-foreground">
             <Link to="/work" className="hover-highlight">Work</Link>
+            <Link to="/rooms" className="hover-highlight">Rooms</Link>
             <Link to="/drift" className="hover-highlight">Drift</Link>
             <Link to="/about" className="hover-highlight">About</Link>
-            <Link to="/contact" className="hover-highlight">Contact</Link>
           </div>
 
           {/* Right */}
           <div className="text-sm text-muted-foreground">
-            <p>© {currentYear} Jordan Studio</p>
-            <p className="mt-1">São Paulo, Brazil</p>
+            <p>© {currentYear} ARA</p>
           </div>
         </div>
       </div>

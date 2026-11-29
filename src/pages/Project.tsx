@@ -1,38 +1,43 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useParams, Navigate, Link, useNavigate, useSearchParams } from "react-router-dom";
-import { ArrowLeft, Mic, MessageCircleReply, MapPin, EyeOff, Eye, Globe, Copy } from "lucide-react";
+import { ArrowLeft, Mic, EyeOff, Globe, Copy, Play, Download, GitBranch, ExternalLink, ChevronDown } from "lucide-react";
 import { toast } from "sonner";
 import { Layout } from "@/components/Layout";
-import { MediumBadge } from "@/components/MediumBadge";
 import { MediaPreview } from "@/components/MediaPreview";
-import { VoiceMemoPlayer } from "@/components/VoiceMemoPlayer";
+import { ArtifactSpecimenCard } from "@/components/ArtifactSpecimenCard";
+import { ArchivalAudioPlayer } from "@/components/ArchivalAudioPlayer";
 import { VoiceRecorder, type RecordedTake } from "@/components/VoiceRecorder";
-import { RevisitTimeline } from "@/components/RevisitTimeline";
-import { AiRecipeDrawer, hasRecipe } from "@/components/AiRecipeDrawer";
 import { NewEntrySheet } from "@/components/NewEntrySheet";
 import { LineageStrip } from "@/components/LineageStrip";
-import { MEDIUM_LABELS, formatArtworkDate } from "@/data/artworks";
-import { addRevisitMemo, addVoicePin, attachVoiceMemo, useArtwork, useArtworks, useStoreReady } from "@/data/artworkStore";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { formatArtworkDate, type Artwork } from "@/data/artworks";
+import { addRevisitMemo, attachVoiceMemo, exportArchive, todayISODate, useArtwork, useArtworks, useStoreReady } from "@/data/artworkStore";
 import { useAuth } from "@/context/AuthContext";
+import { isCloudMirrorConfigured } from "@/lib/supabase";
 import { getPublishedArtworkStatus, publishArtwork, unpublishArtwork } from "@/lib/publish";
 import { cn } from "@/lib/utils";
 
 const Project = () => {
   const { id } = useParams();
-  const [searchParams, setSearchParams] = useSearchParams();
+  const [searchParams] = useSearchParams();
   const artwork = useArtwork(id);
   const all = useArtworks();
   const navigate = useNavigate();
-  const [branchOpen, setBranchOpen] = useState(false);
   const ready = useStoreReady();
+  const { user, setAuthOpen } = useAuth();
+
+  const [branchOpen, setBranchOpen] = useState(false);
   const [recorder, setRecorder] = useState<null | "original" | "revisit">(null);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
-  const [placingPin, setPlacingPin] = useState(false);
+  const [compareOpen, setCompareOpen] = useState(false);
+  const [sequencePlaying, setSequencePlaying] = useState(false);
+  const sequenceAudioRef = useRef<HTMLAudioElement | null>(null);
+
   const blindParam = searchParams.get("blind") === "1";
   const [blindEnabled, setBlindEnabled] = useState(blindParam);
   const [revealed, setRevealed] = useState(false);
-  const { user, setAuthOpen } = useAuth();
+
   const [publishedSlug, setPublishedSlug] = useState<string | null>(null);
   const [publishBlind, setPublishBlind] = useState(false);
   const [externalVideoUrl, setExternalVideoUrl] = useState("");
@@ -42,14 +47,20 @@ const Project = () => {
     setRecorder(null);
     setSaveError(null);
     setBranchOpen(false);
-    setPlacingPin(false);
+    setCompareOpen(false);
     const defaultBlind = searchParams.get("blind") === "1" || Boolean(artwork?.blindRevealDefault);
     setBlindEnabled(defaultBlind);
     setRevealed(false);
+    return () => {
+      if (sequenceAudioRef.current) {
+        sequenceAudioRef.current.pause();
+        sequenceAudioRef.current = null;
+      }
+    };
   }, [id, artwork?.blindRevealDefault, searchParams]);
 
   useEffect(() => {
-    if (!id) return;
+    if (!id || !isCloudMirrorConfigured) return;
     getPublishedArtworkStatus(id).then((status) => {
       if (status) {
         setPublishedSlug(status.slug);
@@ -62,7 +73,6 @@ const Project = () => {
   }, [id, user]);
 
   if (!artwork) {
-    // Saved pieces load a moment after the page; wait before deciding the piece doesn't exist.
     if (!ready) return <Layout noPadding><div className="h-screen" aria-busy="true" /></Layout>;
     return <Navigate to="/work" replace />;
   }
@@ -77,27 +87,16 @@ const Project = () => {
     audioUrl,
     audioMeta,
     mediaPreview,
-    tools,
     retrospectiveNotes,
-    revisitMemos,
+    revisitMemos = [],
     liveUrl,
     aiRecipe,
-    voicePins = [],
   } = artwork;
 
+  const hasVisualCover = (artwork as Artwork & { hasVisualCover?: boolean }).hasVisualCover !== false;
   const isBlindHidden = blindEnabled && !revealed;
-  const supportsPins = mediaPreview.kind === "image" || mediaPreview.kind === "interactive-ui" || medium === "web-ui";
-
-  const toggleBlindMode = () => {
-    const next = !blindEnabled;
-    setBlindEnabled(next);
-    setRevealed(false);
-    setPlacingPin(false);
-    const nextParams = new URLSearchParams(searchParams);
-    if (next) nextParams.set("blind", "1");
-    else nextParams.delete("blind");
-    setSearchParams(nextParams, { replace: true });
-  };
+  const parent = artwork.parentId ? all.find((a) => a.id === artwork.parentId) : undefined;
+  const latestRevisit = revisitMemos[revisitMemos.length - 1];
 
   const save = async (take: RecordedTake) => {
     setSaving(true);
@@ -120,339 +119,415 @@ const Project = () => {
     }
   };
 
-  const actionCls =
-    "inline-flex items-center gap-2 text-xs uppercase tracking-widest text-foreground hover-highlight focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+  const playThenNowSequence = () => {
+    if (!audioUrl || !latestRevisit?.audioUrl) return;
+    if (sequencePlaying && sequenceAudioRef.current) {
+      sequenceAudioRef.current.pause();
+      sequenceAudioRef.current = null;
+      setSequencePlaying(false);
+      return;
+    }
+
+    const first = new Audio(audioUrl);
+    sequenceAudioRef.current = first;
+    setSequencePlaying(true);
+
+    first.onended = () => {
+      const second = new Audio(latestRevisit.audioUrl);
+      sequenceAudioRef.current = second;
+      second.onended = () => {
+        setSequencePlaying(false);
+        sequenceAudioRef.current = null;
+      };
+      second.onerror = () => {
+        setSequencePlaying(false);
+        sequenceAudioRef.current = null;
+      };
+      second.play().catch(() => setSequencePlaying(false));
+    };
+
+    first.onerror = () => {
+      setSequencePlaying(false);
+      sequenceAudioRef.current = null;
+    };
+
+    first.play().catch(() => setSequencePlaying(false));
+  };
 
   return (
-    <Layout noPadding headerRevealMode showEchelonFooter>
-      {/* Hero - Full Screen */}
-      <section className="relative h-[85svh] min-h-[360px] overflow-hidden">
-        <MediaPreview preview={mediaPreview} mode="background" />
-        <div className="absolute inset-0 bg-background/50" />
-
-        <div className="absolute inset-0 flex items-center justify-center z-10">
-          <h1 className="font-display text-5xl md:text-7xl lg:text-8xl xl:text-9xl font-bold tracking-tight text-foreground text-center px-4 animate-fade-in">
-            {title}
-          </h1>
+    <Layout showEchelonFooter>
+      <div className="container-wide py-8 md:py-12 space-y-12">
+        {/* Top Breadcrumb */}
+        <div className="flex items-center justify-between gap-4">
+          <Link
+            to="/work"
+            className="min-h-[44px] inline-flex items-center gap-2 text-xs uppercase tracking-widest text-muted-foreground hover:text-foreground transition-colors"
+          >
+            <ArrowLeft size={16} aria-hidden /> Back to Archive
+          </Link>
+          <span className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground">
+            {eraLabel} · {formatArtworkDate(dateCreated)}
+          </span>
         </div>
 
-        <div className="absolute bottom-8 left-0 right-0 z-10 container-wide">
-          <div className="flex flex-wrap justify-between items-end gap-4">
-            {!isBlindHidden ? (
-              <div className="space-y-1">
-                <p className="text-xs md:text-sm uppercase tracking-widest text-foreground">{eraLabel}</p>
-                <p className="text-label">{formatArtworkDate(dateCreated, "long")}</p>
-              </div>
-            ) : (
-              <span className="text-label text-foreground/70">Blind reveal</span>
-            )}
-            <div className="flex flex-wrap items-center gap-2 text-foreground/80">
-              {!isBlindHidden && (
-                <>
-                  {artwork.status === "spark" && <span className="text-label border border-current px-2.5 py-1">Dormant Spark</span>}
-                  <MediumBadge medium={medium} />
-                  {emotionTag && <span className="text-[10px] md:text-xs uppercase tracking-widest px-2.5 py-1 border border-current">
-                    {emotionTag}
-                  </span>}
-                </>
-              )}
-              <button
-                type="button"
-                onClick={toggleBlindMode}
-                aria-pressed={blindEnabled}
-                className={cn(
-                  "inline-flex items-center gap-1.5 text-[10px] md:text-xs uppercase tracking-widest px-2.5 py-1 border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                  blindEnabled
-                    ? "bg-accent text-accent-foreground border-accent"
-                    : "border-current/60 hover:border-current",
-                )}
-              >
-                {blindEnabled ? <Eye size={12} aria-hidden /> : <EyeOff size={12} aria-hidden />}
-                Blind Reveal
-              </button>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {isBlindHidden ? (
-        <section className="container-wide py-16 md:py-24" aria-label="Blind reveal">
-          <div className="border border-separator p-8 md:p-12 max-w-2xl mx-auto text-center space-y-5">
+        {isBlindHidden ? (
+          <section className="border border-separator bg-card p-8 md:p-12 max-w-2xl mx-auto text-center space-y-5" aria-label="Blind reveal">
             <p className="text-label">Pure work first</p>
             <p className="font-serif italic text-xl md:text-2xl text-foreground/90">
-              Medium, process notes, and the voice behind this piece are tucked away.
+              Context notes and the voice behind this artifact are tucked away.
             </p>
             <button
               type="button"
               onClick={() => setRevealed(true)}
-              className="inline-flex items-center gap-2 bg-accent text-accent-foreground px-6 py-3 text-xs uppercase tracking-widest transition-transform duration-300 hover:scale-[1.02] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="min-h-[44px] inline-flex items-center gap-2 bg-accent text-accent-foreground px-6 py-3 text-xs uppercase tracking-widest"
             >
               Reveal Story
             </button>
-          </div>
-        </section>
-      ) : (
-        <>
-          {/* Voice Time Capsule */}
-          <section className="container-wide py-16 md:py-24" aria-labelledby="time-capsule">
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-10 md:gap-20">
-              <div className="space-y-3">
-                <p className="text-label">Voice time capsule</p>
-                <h2 id="time-capsule" className="text-headline">
-                  Recorded when made
-                </h2>
-                <p className="text-sm text-muted-foreground max-w-xs">
-                  Not a polished write-up — the raw voice from the moment this piece started.
-                </p>
+          </section>
+        ) : (
+          <>
+            {/* ZONE 1: Primary Viewport — The Artifact & Locked Original Capsule */}
+            <section aria-label="Artifact and Original Capsule" className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+              {/* Left Column: Visual Media OR Full-Size Typographic Specimen */}
+              <div className="lg:col-span-7 space-y-6">
+                <div className="border border-separator overflow-hidden bg-card">
+                  {hasVisualCover ? (
+                    <div className="aspect-[4/3] w-full">
+                      <MediaPreview preview={mediaPreview} mode="full" />
+                    </div>
+                  ) : (
+                    <div className="min-h-[320px]">
+                      <ArtifactSpecimenCard artwork={artwork} className="border-0 min-h-[320px] p-6 md:p-8" />
+                    </div>
+                  )}
+                </div>
+
+                {(aiRecipe?.notes || retrospectiveNotes || liveUrl) && (
+                  <div className="border border-separator bg-card p-5 space-y-3">
+                    <p className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground">
+                      Process & Context Notes
+                    </p>
+                    {aiRecipe?.notes && <p className="text-sm text-foreground/90 leading-relaxed">{aiRecipe.notes}</p>}
+                    {retrospectiveNotes && <p className="text-sm text-muted-foreground leading-relaxed">{retrospectiveNotes}</p>}
+                    {liveUrl && (
+                      <a
+                        href={liveUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="min-h-[44px] inline-flex items-center gap-1.5 font-mono text-xs uppercase tracking-widest text-accent hover:underline"
+                      >
+                        Reference / Repo / Proof <ExternalLink size={12} aria-hidden />
+                      </a>
+                    )}
+                  </div>
+                )}
               </div>
 
-              <div className="md:col-span-2 space-y-8">
-                {initialDriveNote && <blockquote className="font-serif text-2xl md:text-3xl leading-snug text-foreground">
+              {/* Right Column: Framed Immutable Original Capsule */}
+              <div className="lg:col-span-5 border border-separator bg-card p-6 space-y-5">
+                <div className="flex items-center justify-between gap-2 border-b border-separator pb-3">
+                  <span
+                    className="font-mono text-[10px] uppercase tracking-widest px-2 py-0.5 text-white"
+                    style={{ backgroundColor: "var(--accent-capsule)" }}
+                  >
+                    Immutable Original Capsule
+                  </span>
+                  <span className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground">
+                    {formatArtworkDate(dateCreated, "long")}
+                  </span>
+                </div>
+
+                <h1 className="font-display text-3xl md:text-4xl font-bold tracking-tight text-foreground">
+                  {title}
+                </h1>
+
+                <div className="flex flex-wrap gap-2">
+                  <span className="font-mono text-[10px] uppercase tracking-widest px-2.5 py-1 border border-separator">
+                    {eraLabel}
+                  </span>
+                  {emotionTag && (
+                    <span className="font-mono text-[10px] uppercase tracking-widest px-2.5 py-1 border border-separator text-muted-foreground">
+                      {emotionTag}
+                    </span>
+                  )}
+                </div>
+
+                <blockquote className="font-serif italic text-lg md:text-xl leading-relaxed text-foreground border-l-2 border-accent pl-4">
                   “{initialDriveNote}”
-                </blockquote>}
+                </blockquote>
 
-                {/* The original memo is never replaced once it exists. */}
-                {recorder === "original" ? (
-                  <RecorderPanel heading="Attach the original memo" saving={saving} error={saveError} onCancel={() => { setRecorder(null); setSaveError(null); }} onConfirm={save} confirmLabel="Save memo" />
+                {audioUrl ? (
+                  <ArchivalAudioPlayer
+                    src={audioUrl}
+                    variant="original"
+                    durationSeconds={audioMeta.durationSeconds}
+                  />
+                ) : recorder === "original" ? (
+                  <RecorderPanel
+                    heading="Lock Original Voice Capsule"
+                    confirmLabel="Lock Original Capsule"
+                    saving={saving}
+                    error={saveError}
+                    onConfirm={save}
+                    onCancel={() => setRecorder(null)}
+                  />
                 ) : (
-                  <VoiceMemoPlayer seed={artwork.id} audioUrl={audioUrl} audioMeta={audioMeta} sealedUntil={artwork.sealedUntil} />
+                  <button
+                    type="button"
+                    onClick={() => setRecorder("original")}
+                    className="min-h-[44px] w-full inline-flex items-center justify-center gap-2 border border-separator text-xs uppercase tracking-widest hover:border-foreground transition-colors"
+                  >
+                    <Mic size={14} aria-hidden /> Attach Original Voice Capsule
+                  </button>
                 )}
+              </div>
+            </section>
 
-                {revisitMemos && revisitMemos.length > 0 && <RevisitTimeline revisits={revisitMemos} />}
+            {/* ZONE 2: The Drift — Append-Only Revisit Timeline */}
+            <section aria-label="The Drift Revisit Timeline" className="border-t border-separator pt-10 space-y-6">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div>
+                  <p className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground">
+                    Zone 2 · The Drift
+                  </p>
+                  <h2 className="font-display text-2xl md:text-3xl font-bold tracking-tight mt-1">
+                    Append-Only Revisit Timeline
+                  </h2>
+                </div>
 
-                {recorder === "revisit" ? (
-                  <RecorderPanel heading="Record a revisit note" hint="Talk to the version of you who made this. It's added below the original — nothing is replaced." saving={saving} error={saveError} onCancel={() => { setRecorder(null); setSaveError(null); }} onConfirm={save} confirmLabel="Save revisit note" />
-                ) : (
-                  recorder === null && (
-                    <div className="flex flex-wrap gap-x-8 gap-y-3">
-                      <button type="button" onClick={() => setRecorder("revisit")} className={actionCls}>
-                        <MessageCircleReply size={14} aria-hidden /> Record a revisit note
-                      </button>
-                      {!audioUrl && (
-                        <button type="button" onClick={() => setRecorder("original")} className={actionCls}>
-                          <Mic size={14} aria-hidden /> Attach the original memo
-                        </button>
+                <div className="flex flex-wrap items-center gap-3">
+                  {audioUrl && latestRevisit?.audioUrl && (
+                    <button
+                      type="button"
+                      onClick={playThenNowSequence}
+                      className="min-h-[44px] inline-flex items-center gap-2 border border-separator px-4 py-2 text-xs uppercase tracking-widest hover:border-foreground transition-colors"
+                    >
+                      <Play size={13} aria-hidden />
+                      {sequencePlaying ? "Stop Sequence" : "Play Then → Now Sequence"}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setRecorder(recorder === "revisit" ? null : "revisit")}
+                    className="min-h-[44px] inline-flex items-center gap-2 bg-accent text-accent-foreground px-4 py-2 text-xs uppercase tracking-widest"
+                  >
+                    <Mic size={13} aria-hidden /> + Record a Revisit Reflection
+                  </button>
+                </div>
+              </div>
+
+              {recorder === "revisit" && (
+                <div className="border border-separator bg-card p-5">
+                  <RecorderPanel
+                    heading="New Revisit Reflection"
+                    hint="Appends to your timeline without altering the locked original capsule."
+                    confirmLabel="Append Revisit"
+                    saving={saving}
+                    error={saveError}
+                    onConfirm={save}
+                    onCancel={() => setRecorder(null)}
+                  />
+                </div>
+              )}
+
+              {revisitMemos.length > 0 ? (
+                <div className="space-y-4 border-l border-separator pl-5">
+                  {revisitMemos.map((memo, idx) => (
+                    <div key={memo.id ?? idx} className="border border-separator bg-card p-5 space-y-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground">
+                          Revisit #{idx + 1} · {formatArtworkDate(memo.recordedAt)}
+                        </span>
+                      </div>
+                      {memo.note && (
+                        <p className="font-serif italic text-base text-foreground/90">“{memo.note}”</p>
+                      )}
+                      {memo.audioUrl && (
+                        <ArchivalAudioPlayer
+                          src={memo.audioUrl}
+                          variant="revisit"
+                          durationSeconds={memo.durationSeconds}
+                        />
                       )}
                     </div>
-                  )
-                )}
-              </div>
-            </div>
-          </section>
-
-          <LineageStrip key={`lineage-${artwork.id}`} artwork={artwork} all={all} onBranch={() => setBranchOpen(true)} />
-
-          {/* Details */}
-          <section className="container-wide pb-16 md:pb-24">
-            <dl className="grid grid-cols-2 md:grid-cols-5 gap-8 border-t border-separator pt-10">
-              <div>
-                <dt className="text-label mb-2">Medium</dt>
-                <dd>{MEDIUM_LABELS[medium]}</dd>
-              </div>
-              <div>
-                <dt className="text-label mb-2">Created</dt>
-                <dd>{formatArtworkDate(dateCreated)}</dd>
-              </div>
-              <div>
-                <dt className="text-label mb-2">Era</dt>
-                <dd>{eraLabel || "—"}</dd>
-              </div>
-              <div>
-                <dt className="text-label mb-2">Feeling</dt>
-                <dd>{emotionTag || "—"}</dd>
-              </div>
-              {tools && tools.length > 0 && (
-                <div className="col-span-2 md:col-span-1">
-                  <dt className="text-label mb-2">Made with</dt>
-                  <dd className="space-y-1 text-sm text-muted-foreground">
-                    {tools.map((t) => (
-                      <p key={t}>{t}</p>
-                    ))}
-                  </dd>
+                  ))}
                 </div>
+              ) : (
+                <p className="text-sm text-muted-foreground">
+                  No revisit reflections recorded yet.
+                </p>
               )}
-            </dl>
-            {hasRecipe(aiRecipe) && (
-              <div className="mt-10 border-t border-separator">
-                <AiRecipeDrawer recipe={aiRecipe} />
-              </div>
-            )}
-          </section>
-        </>
-      )}
+            </section>
 
-      {/* The Work */}
-      <section className="container-wide pb-24 animate-fade-in-up space-y-4">
-        {!isBlindHidden && supportsPins && (
-          <div className="flex flex-wrap items-center justify-between gap-4">
-            <p className="text-xs text-muted-foreground">
-              {placingPin
-                ? "Click anywhere on the work to drop a 20-second voice pin."
-                : voicePins.length > 0
-                  ? `${voicePins.length} voice pin${voicePins.length === 1 ? "" : "s"} on this piece — click a number to listen.`
-                  : null}
-            </p>
-            <button
-              type="button"
-              aria-pressed={placingPin}
-              onClick={() => setPlacingPin((v) => !v)}
-              className={cn(
-                "inline-flex items-center gap-1.5 text-xs uppercase tracking-widest px-3 py-1.5 border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                placingPin
-                  ? "bg-accent text-accent-foreground border-accent"
-                  : "border-separator text-muted-foreground hover:text-foreground",
-              )}
-            >
-              <MapPin size={13} aria-hidden /> {placingPin ? "Done pinning" : "Drop voice pin"}
-            </button>
-          </div>
-        )}
-        <MediaPreview
-          preview={mediaPreview}
-          liveUrl={medium === "web-ui" ? liveUrl : undefined}
-          title={title}
-          pins={voicePins}
-          placingPin={placingPin}
-          hidePins={isBlindHidden}
-          onAddPin={async (pin) => {
-            await addVoicePin(artwork.id, pin);
-            setPlacingPin(false);
-          }}
-        />
-        {!isBlindHidden && artwork.status === "spark" && liveUrl && medium !== "web-ui" && <a href={liveUrl} target="_blank" rel="noopener noreferrer" className="inline-block mt-4 text-sm text-muted-foreground hover-highlight break-all">{liveUrl}</a>}
-      </section>
-
-      {/* Retrospective — written later, kept separate from the memo */}
-      {!isBlindHidden && retrospectiveNotes && retrospectiveNotes.length > 0 && (
-        <section className="container-wide pb-24">
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-10 md:gap-20 border-t border-separator pt-12">
-            <div className="space-y-2">
-              <p className="text-label">Looking back</p>
-              <p className="text-sm text-muted-foreground">Written later, with hindsight.</p>
-            </div>
-            <div className="md:col-span-2 space-y-8">
-              {retrospectiveNotes.map((n) => (
-                <div key={n.writtenAt} className="space-y-2">
-                  <p className="text-label">{formatArtworkDate(n.writtenAt, "long")}</p>
-                  <p className="text-lg md:text-xl leading-relaxed text-muted-foreground">{n.note}</p>
+            {/* ZONE 3: Creative Lineage — Roots & Branches */}
+            <section aria-label="Creative Lineage" className="border-t border-separator pt-10 space-y-6">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div>
+                  <p className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground">
+                    Zone 3 · Creative Lineage
+                  </p>
+                  <h2 className="font-display text-2xl md:text-3xl font-bold tracking-tight mt-1">
+                    Roots & Branches
+                  </h2>
                 </div>
-              ))}
-            </div>
-          </div>
-        </section>
-      )}
 
-      {/* Selective Cloud Showcase Publish */}
-      {!isBlindHidden && artwork.status !== "spark" && (
-        <section className="container-wide pb-16" aria-label="Publish to Showcase">
-          <div className="border-t border-separator pt-10 flex flex-col md:flex-row md:items-center md:justify-between gap-6">
-            <div className="space-y-2">
-              <p className="text-label">Public Showcase</p>
-              <p className="text-sm text-muted-foreground max-w-md">
-                {medium === "ai-video"
-                  ? "Publishes cover image, voice memos, and recipe only — videos stay local unless you link an external URL."
-                  : "Share this piece as a read-only Showcase link while keeping drafts private in your local Studio."}
+                <button
+                  type="button"
+                  onClick={() => setBranchOpen(true)}
+                  className="min-h-[44px] inline-flex items-center gap-2 border border-separator px-4 py-2 text-xs uppercase tracking-widest hover:border-foreground transition-colors self-start sm:self-auto"
+                >
+                  <GitBranch size={13} aria-hidden /> + Branch a New Direction
+                </button>
+              </div>
+
+              <LineageStrip artwork={artwork} all={all} onBranch={() => setBranchOpen(true)} />
+
+              {parent && (
+                <Collapsible open={compareOpen} onOpenChange={setCompareOpen} className="border border-separator bg-card p-4">
+                  <CollapsibleTrigger asChild>
+                    <button
+                      type="button"
+                      className="min-h-[44px] w-full flex items-center justify-between text-xs uppercase tracking-widest text-foreground"
+                    >
+                      <span>Compare Directions (Branched From: {parent.title})</span>
+                      <ChevronDown size={14} className={cn("transition-transform", compareOpen && "rotate-180")} aria-hidden />
+                    </button>
+                  </CollapsibleTrigger>
+                  <CollapsibleContent className="grid grid-cols-1 md:grid-cols-2 gap-6 pt-4 border-t border-separator mt-3">
+                    <div className="space-y-2">
+                      <p className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground">
+                        Parent · {parent.title}
+                      </p>
+                      <p className="font-serif italic text-sm text-foreground/85">“{parent.initialDriveNote}”</p>
+                    </div>
+                    <div className="space-y-2">
+                      <p className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground">
+                        Current · {title}
+                      </p>
+                      <p className="font-serif italic text-sm text-foreground/85">“{initialDriveNote}”</p>
+                    </div>
+                  </CollapsibleContent>
+                </Collapsible>
+              )}
+            </section>
+
+            {/* ZONE 4: Curation & Public Mirror Footer Bar */}
+            <section aria-label="Curation and Public Mirror" className="border border-separator bg-card p-6 space-y-4">
+              <p className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground">
+                Zone 4 · Curation & Public Mirror
               </p>
-              {medium === "ai-video" && (
-                <input
-                  type="url"
-                  value={externalVideoUrl}
-                  onChange={(e) => setExternalVideoUrl(e.target.value)}
-                  placeholder="Optional external video URL (https://...)"
-                  className="w-full max-w-sm bg-transparent border-b border-separator py-1.5 text-sm text-foreground placeholder:text-muted-foreground/60 focus:outline-none focus:border-accent"
-                />
-              )}
-            </div>
 
-            <div className="flex flex-wrap items-center gap-4">
-              <button
-                type="button"
-                role="switch"
-                aria-checked={publishBlind}
-                onClick={() => setPublishBlind((v) => !v)}
-                className={cn(
-                  "inline-flex items-center gap-1.5 text-xs uppercase tracking-widest px-3 py-2 border transition-colors",
-                  publishBlind ? "bg-accent text-accent-foreground border-accent" : "border-separator text-muted-foreground hover:text-foreground",
+              <div className="flex flex-wrap items-center gap-3">
+                <button
+                  type="button"
+                  aria-pressed={publishBlind}
+                  onClick={() => setPublishBlind((v) => !v)}
+                  className={cn(
+                    "min-h-[44px] inline-flex items-center gap-1.5 text-xs uppercase tracking-widest px-4 py-2 border transition-colors",
+                    publishBlind
+                      ? "bg-accent text-accent-foreground border-accent"
+                      : "border-separator text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  <EyeOff size={13} aria-hidden /> Blind Reveal: {publishBlind ? "ON" : "OFF"}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={async () => {
+                    try {
+                      const text = await exportArchive();
+                      const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
+                      const a = document.createElement("a");
+                      a.href = url;
+                      a.download = `ara-archive-${todayISODate()}.json`;
+                      a.click();
+                      setTimeout(() => URL.revokeObjectURL(url), 1000);
+                      toast.success("Artifact archive exported");
+                    } catch (err) {
+                      toast.error("Export failed", { description: (err as Error).message });
+                    }
+                  }}
+                  className="min-h-[44px] inline-flex items-center gap-1.5 text-xs uppercase tracking-widest px-4 py-2 border border-separator hover:border-foreground transition-colors"
+                >
+                  <Download size={13} aria-hidden /> Export Artifact (.JSON)
+                </button>
+
+                <button
+                  type="button"
+                  disabled={publishing}
+                  onClick={async () => {
+                    if (!isCloudMirrorConfigured || !user) {
+                      setAuthOpen(true);
+                      return;
+                    }
+                    setPublishing(true);
+                    try {
+                      const rec = await publishArtwork(artwork, {
+                        blindReveal: publishBlind,
+                        externalVideoUrl: medium === "ai-video" ? externalVideoUrl : undefined,
+                      });
+                      setPublishedSlug(rec.slug);
+                      toast.success("Synced to Public Mirror");
+                    } catch (err) {
+                      toast.error("Sync failed", { description: (err as Error).message });
+                    } finally {
+                      setPublishing(false);
+                    }
+                  }}
+                  className="min-h-[44px] inline-flex items-center gap-2 bg-accent text-accent-foreground px-4 py-2 text-xs uppercase tracking-widest disabled:opacity-40"
+                >
+                  <Globe size={13} aria-hidden />
+                  {publishing ? "Syncing…" : publishedSlug ? "Update Public Mirror" : "Sync to Public Mirror"}
+                </button>
+
+                {publishedSlug && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const shareUrl = `${window.location.origin}/s/${publishedSlug}`;
+                        navigator.clipboard?.writeText(shareUrl);
+                        toast.success("Share link copied", { description: shareUrl });
+                      }}
+                      className="min-h-[44px] inline-flex items-center gap-1.5 text-xs uppercase tracking-widest border border-separator px-4 py-2"
+                    >
+                      <Copy size={13} aria-hidden /> Copy Share Link
+                    </button>
+                    <button
+                      type="button"
+                      disabled={publishing}
+                      onClick={async () => {
+                        setPublishing(true);
+                        try {
+                          await unpublishArtwork(artwork.id);
+                          setPublishedSlug(null);
+                          toast.success("Removed from Public Mirror");
+                        } catch (err) {
+                          toast.error("Unpublish failed", { description: (err as Error).message });
+                        } finally {
+                          setPublishing(false);
+                        }
+                      }}
+                      className="min-h-[44px] text-xs uppercase tracking-widest text-muted-foreground hover:text-destructive px-2"
+                    >
+                      Unpublish
+                    </button>
+                  </>
                 )}
-              >
-                <EyeOff size={13} aria-hidden /> Blind Reveal
-              </button>
+              </div>
+            </section>
+          </>
+        )}
+      </div>
 
-              <button
-                type="button"
-                disabled={publishing}
-                onClick={async () => {
-                  if (!user) {
-                    setAuthOpen(true);
-                    return;
-                  }
-                  setPublishing(true);
-                  try {
-                    const rec = await publishArtwork(artwork, {
-                      blindReveal: publishBlind,
-                      externalVideoUrl: medium === "ai-video" ? externalVideoUrl : undefined,
-                    });
-                    setPublishedSlug(rec.slug);
-                    toast.success("Published to Showcase");
-                  } catch (err) {
-                    toast.error("Publish failed", { description: (err as Error).message });
-                  } finally {
-                    setPublishing(false);
-                  }
-                }}
-                className="inline-flex items-center gap-2 bg-accent text-accent-foreground px-4 py-2 text-xs uppercase tracking-widest disabled:opacity-40"
-              >
-                <Globe size={13} aria-hidden />
-                {publishing ? "Publishing…" : publishedSlug ? "Update Showcase" : "Publish to Showcase"}
-              </button>
-
-              {publishedSlug && (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const shareUrl = `${window.location.origin}/s/${publishedSlug}`;
-                      navigator.clipboard?.writeText(shareUrl);
-                      toast.success("Share link copied", { description: shareUrl });
-                    }}
-                    className="inline-flex items-center gap-1.5 text-xs uppercase tracking-widest border border-separator px-3 py-2 hover-highlight"
-                  >
-                    <Copy size={13} aria-hidden /> Copy share link
-                  </button>
-                  <button
-                    type="button"
-                    disabled={publishing}
-                    onClick={async () => {
-                      setPublishing(true);
-                      try {
-                        await unpublishArtwork(artwork.id);
-                        setPublishedSlug(null);
-                        toast.success("Unpublished from Showcase");
-                      } catch (err) {
-                        toast.error("Unpublish failed", { description: (err as Error).message });
-                      } finally {
-                        setPublishing(false);
-                      }
-                    }}
-                    className="text-xs uppercase tracking-widest text-muted-foreground hover:text-destructive"
-                  >
-                    Unpublish
-                  </button>
-                </>
-              )}
-            </div>
-          </div>
-        </section>
-      )}
-
-      {/* Back Link */}
-      <section className="container-wide pb-24">
-        <Link to="/work" className="inline-flex items-center gap-3 text-muted-foreground hover-highlight group">
-          <ArrowLeft size={20} className="transition-transform group-hover:-translate-x-1" />
-          <span>Back to projects</span>
-        </Link>
-      </section>
-      <NewEntrySheet key={`entry-${artwork.id}`} open={branchOpen} onOpenChange={setBranchOpen} parent={artwork} onCreated={(createdId) => navigate(`/work/${createdId}`)} />
+      <NewEntrySheet
+        key={`entry-${artwork.id}`}
+        open={branchOpen}
+        onOpenChange={setBranchOpen}
+        parent={artwork}
+        onCreated={(createdId) => navigate(`/work/${createdId}`)}
+      />
     </Layout>
   );
 };

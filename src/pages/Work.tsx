@@ -1,12 +1,19 @@
 import { useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { Plus, Play, Download, Upload } from "lucide-react";
+import { Plus, Play, Download, Upload, ChevronDown } from "lucide-react";
 import { toast } from "sonner";
 import { Layout } from "@/components/Layout";
 import { ProjectListItem } from "@/components/ProjectListItem";
 import { NewEntrySheet } from "@/components/NewEntrySheet";
 import { useAudioQueue } from "@/context/AudioQueueContext";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { filterByStatus } from "@/data/lineage";
 import {
   AlertDialog,
@@ -43,7 +50,7 @@ const DIMENSIONS: FilterDimension[] = ["medium", "era", "emotion"];
 
 const pill = (active: boolean) =>
   cn(
-    "text-[10px] md:text-xs uppercase tracking-widest px-3 py-1.5 border transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+    "min-h-[44px] shrink-0 text-[10px] md:text-xs uppercase tracking-widest px-3.5 py-2 border transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
     active ? "bg-accent text-accent-foreground border-accent" : "border-separator text-muted-foreground hover:text-foreground hover:border-foreground/40",
   );
 
@@ -59,6 +66,7 @@ const Work = () => {
   const [filter, setFilter] = useState<ArtworkFilter | null>(null);
   const { startQueue } = useAudioQueue();
   const [busy, setBusy] = useState(false);
+  const [resetOpen, setResetOpen] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
   const shelfArtworks = useMemo(() => filterByStatus(artworksByDate, shelf), [artworksByDate, shelf]);
@@ -153,14 +161,42 @@ const Work = () => {
           </button>
         </div>
 
-        {/* Utility bar: backup + reset */}
+        {/* Utility bar: Archive Data dropdown */}
         <div className="mt-10 flex flex-wrap items-center gap-x-6 gap-y-3">
-          <button type="button" onClick={handleExport} disabled={busy || !hasLocalChanges} className={utilCls} title={hasLocalChanges ? undefined : "Add a piece or memo first"}>
-            <Download size={13} aria-hidden /> Export archive
-          </button>
-          <button type="button" onClick={() => fileRef.current?.click()} disabled={busy} className={utilCls}>
-            <Upload size={13} aria-hidden /> Import archive
-          </button>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button type="button" disabled={busy} className={utilCls}>
+                Archive Data <ChevronDown size={13} aria-hidden />
+              </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start" className="rounded-none border-separator">
+              <DropdownMenuItem
+                onClick={handleExport}
+                disabled={busy || !hasLocalChanges}
+                className="text-xs uppercase tracking-widest gap-2 cursor-pointer"
+              >
+                <Download size={13} aria-hidden /> Export archive
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                onClick={() => fileRef.current?.click()}
+                disabled={busy}
+                className="text-xs uppercase tracking-widest gap-2 cursor-pointer"
+              >
+                <Upload size={13} aria-hidden /> Import archive
+              </DropdownMenuItem>
+              {hasLocalChanges && (
+                <>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem
+                    onClick={() => setResetOpen(true)}
+                    className="text-xs uppercase tracking-widest text-destructive focus:text-destructive cursor-pointer"
+                  >
+                    Reset demo data
+                  </DropdownMenuItem>
+                </>
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
           <input
             ref={fileRef}
             type="file"
@@ -173,28 +209,25 @@ const Work = () => {
               e.target.value = "";
             }}
           />
-          {hasLocalChanges && (
-            <AlertDialog>
-              <AlertDialogTrigger className={utilCls}>Reset demo data</AlertDialogTrigger>
-              <AlertDialogContent className="border-separator">
-                <AlertDialogHeader>
-                  <AlertDialogTitle className="font-display">Reset demo data?</AlertDialogTitle>
-                  <AlertDialogDescription>
-                    This removes every piece, voice memo and revisit note you added in this browser and brings back the original five samples. Export an archive first if you want to keep them.
-                  </AlertDialogDescription>
-                </AlertDialogHeader>
-                <AlertDialogFooter>
-                  <AlertDialogCancel className="rounded-none">Keep my entries</AlertDialogCancel>
-                  <AlertDialogAction
-                    onClick={() => resetDemoData().catch((e) => toast.error("Reset failed", { description: (e as Error).message }))}
-                    className="rounded-none bg-destructive text-destructive-foreground hover:bg-destructive/90"
-                  >
-                    Reset
-                  </AlertDialogAction>
-                </AlertDialogFooter>
-              </AlertDialogContent>
-            </AlertDialog>
-          )}
+          <AlertDialog open={resetOpen} onOpenChange={setResetOpen}>
+            <AlertDialogContent className="border-separator">
+              <AlertDialogHeader>
+                <AlertDialogTitle className="font-display">Reset demo data?</AlertDialogTitle>
+                <AlertDialogDescription>
+                  This removes every piece, voice memo and revisit note you added in this browser and brings back the original five samples. Export an archive first if you want to keep them.
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel className="rounded-none">Keep my entries</AlertDialogCancel>
+                <AlertDialogAction
+                  onClick={() => resetDemoData().catch((e) => toast.error("Reset failed", { description: (e as Error).message }))}
+                  className="rounded-none bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                >
+                  Confirm Reset
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
         </div>
       </section>
 
@@ -231,7 +264,7 @@ const Work = () => {
             <span className="text-muted-foreground tabular-nums">({playable.length})</span>
           </Button>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex overflow-x-auto no-scrollbar gap-2 pb-1">
           <button type="button" aria-pressed={!activeFilter} onClick={() => setFilter(null)} className={pill(!activeFilter)}>
             All
           </button>

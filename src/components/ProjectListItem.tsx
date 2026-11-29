@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { Mic, MicOff } from "lucide-react";
 import { MediumBadge } from "./MediumBadge";
+import { ArtifactSpecimenCard } from "./ArtifactSpecimenCard";
 import {
   formatArtworkDate,
   formatDuration,
@@ -75,6 +76,8 @@ export function ProjectListItem({ artwork }: ProjectListItemProps) {
           >
             {mediaPreview.kind === "video" && isHovered ? (
               <video src={mediaPreview.src} poster={mediaPreview.poster} autoPlay muted loop playsInline className="w-full h-full object-cover" />
+            ) : (artwork as Artwork & { hasVisualCover?: boolean }).hasVisualCover === false ? (
+              <ArtifactSpecimenCard artwork={artwork} />
             ) : (
               <img src={getCoverImage(artwork)} alt={mediaPreview.alt} className="w-full h-full object-cover" />
             )}

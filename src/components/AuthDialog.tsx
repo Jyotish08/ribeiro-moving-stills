@@ -1,10 +1,11 @@
 import { useState } from "react";
-import { Mail, LogOut } from "lucide-react";
+import { Mail, LogOut, Download } from "lucide-react";
 import { toast } from "sonner";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/context/AuthContext";
-import { supabase } from "@/lib/supabase";
+import { supabase, isCloudMirrorConfigured } from "@/lib/supabase";
+import { exportArchive, todayISODate } from "@/data/artworkStore";
 
 const fieldCls =
   "w-full bg-transparent border-b border-separator py-2 text-base text-foreground placeholder:text-muted-foreground/60 focus:outline-none focus:border-accent transition-colors";
@@ -64,18 +65,56 @@ export function AuthDialog() {
     <Dialog open={authOpen} onOpenChange={setAuthOpen}>
       <DialogContent className="max-w-md border-separator rounded-none p-6 md:p-8">
         <DialogHeader className="text-left space-y-2">
-          <p className="text-label">Cloud Showcase</p>
+          <p className="text-label">{isCloudMirrorConfigured ? "Cloud Showcase" : "Local-First Archive"}</p>
           <DialogTitle className="font-display text-2xl md:text-3xl font-bold tracking-tight">
-            {user ? "Signed in" : "Sign in to Publish"}
+            {!isCloudMirrorConfigured
+              ? "Local-First Archive Mode"
+              : user
+                ? "Signed in"
+                : "Sign in to Publish"}
           </DialogTitle>
           <DialogDescription>
-            {user
-              ? "Your local Studio works offline anytime. Publishing shares selected pieces to public links."
-              : "Use your email to receive a magic link or 6-digit code. Your local Studio stays private."}
+            {!isCloudMirrorConfigured
+              ? "Artifacts, voice capsules, and revisit timelines are saved privately in your browser's IndexedDB. Cloud Showcase is not configured in this environment."
+              : user
+                ? "Your local archive works offline anytime. Publishing shares selected pieces to public links."
+                : "Use your email to receive a magic link or 6-digit code. Your local archive stays private."}
           </DialogDescription>
         </DialogHeader>
 
-        {user ? (
+        {!isCloudMirrorConfigured ? (
+          <div className="space-y-4 pt-2">
+            <Button
+              type="button"
+              onClick={async () => {
+                try {
+                  const text = await exportArchive();
+                  const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
+                  const a = document.createElement("a");
+                  a.href = url;
+                  a.download = `ara-archive-${todayISODate()}.json`;
+                  a.click();
+                  setTimeout(() => URL.revokeObjectURL(url), 1000);
+                  toast.success("Archive exported");
+                } catch (e) {
+                  toast.error("Export failed", { description: (e as Error).message });
+                }
+              }}
+              className="w-full rounded-none bg-accent text-accent-foreground text-xs uppercase tracking-widest py-3"
+            >
+              <Download size={14} className="mr-2" aria-hidden />
+              Export Local Archive (.JSON)
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={() => setAuthOpen(false)}
+              className="w-full rounded-none border border-separator text-xs uppercase tracking-widest py-3"
+            >
+              Continue Locally
+            </Button>
+          </div>
+        ) : user ? (
           <div className="space-y-6 pt-2">
             <div className="border border-separator p-4 text-sm">
               <p className="text-label mb-1">Account</p>
