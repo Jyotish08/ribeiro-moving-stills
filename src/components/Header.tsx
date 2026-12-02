@@ -1,5 +1,5 @@
-import { useState, useEffect } from "react";
-import { Link, useLocation } from "react-router-dom";
+import { useState, useEffect, useRef, useCallback } from "react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { Menu, X, Sun, Moon, Mic, Globe } from "lucide-react";
 import { useTheme } from "next-themes";
 import { useAuth } from "@/context/AuthContext";
@@ -19,9 +19,12 @@ interface HeaderProps {
 
 export function Header({ revealMode = false }: HeaderProps) {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
-  const [isVisible, setIsVisible] = useState(!revealMode);
   const [mounted, setMounted] = useState(false);
+  const heroBandRef = useRef<HTMLDivElement>(null);
+  const heroWordmarkRef = useRef<HTMLButtonElement>(null);
+  const navBrandRef = useRef<HTMLAnchorElement>(null);
   const location = useLocation();
+  const navigate = useNavigate();
   const { theme, setTheme } = useTheme();
   const { user, setAuthOpen } = useAuth();
 
@@ -30,74 +33,132 @@ export function Header({ revealMode = false }: HeaderProps) {
   }, []);
 
   useEffect(() => {
-    if (!revealMode || window.matchMedia("(hover: none)").matches || window.innerWidth < 768) {
-      setIsVisible(true);
-      return;
-    }
+    let rafId = 0;
 
-    const handleMouseMove = (e: MouseEvent) => {
-      setIsVisible(e.clientY < 100);
+    const updateScroll = () => {
+      const heroEl = heroBandRef.current;
+      const wordmarkEl = heroWordmarkRef.current;
+      const navBrandEl = navBrandRef.current;
+      const heroHeight = heroEl ? Math.max(heroEl.offsetHeight, 1) : 160;
+      const progress = Math.min(1, Math.max(0, window.scrollY / heroHeight));
+
+      if (wordmarkEl) {
+        const scale = 1 - 0.18 * progress;
+        const translateY = -28 * progress;
+        const opacity = 1 - progress;
+        wordmarkEl.style.transform = `translate3d(0, ${translateY}px, 0) scale(${scale})`;
+        wordmarkEl.style.opacity = String(opacity);
+      }
+
+      if (navBrandEl) {
+        navBrandEl.style.opacity = String(progress);
+        navBrandEl.style.transform = `translate3d(0, ${(1 - progress) * 8}px, 0)`;
+        navBrandEl.style.pointerEvents = progress > 0.05 ? "auto" : "none";
+      }
     };
 
-    window.addEventListener("mousemove", handleMouseMove);
-    return () => window.removeEventListener("mousemove", handleMouseMove);
+    const onScroll = () => {
+      if (rafId) return;
+      rafId = window.requestAnimationFrame(() => {
+        rafId = 0;
+        updateScroll();
+      });
+    };
+
+    updateScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onScroll, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", onScroll);
+      if (rafId) window.cancelAnimationFrame(rafId);
+    };
   }, [revealMode]);
+
+  const handleBrandClick = useCallback(
+    (e: React.MouseEvent) => {
+      if (window.scrollY > 0) {
+        e.preventDefault();
+        window.scrollTo({ top: 0, behavior: "smooth" });
+        if (location.pathname !== "/") {
+          navigate("/");
+        }
+      }
+    },
+    [location.pathname, navigate],
+  );
 
   const toggleTheme = () => {
     setTheme(theme === "dark" ? "light" : "dark");
   };
 
   return (
-    <header 
-      onFocusCapture={() => setIsVisible(true)}
-      className={`fixed top-0 left-0 right-0 z-50 transition-all duration-500 ${
-        isVisible 
-          ? 'opacity-100 translate-y-0' 
-          : 'opacity-0 -translate-y-full pointer-events-none'
-      }`}
-    >
-      <div className="container-wide relative">
-        <div className="flex items-center justify-between h-20 md:h-24">
-          {/* Logo */}
-          <Link 
-            to="/" 
-            className="inline-flex items-center gap-2 font-display text-lg font-semibold tracking-tight text-foreground hover:opacity-70 transition-opacity"
+    <>
+      {/* Monumental Hero Band (compact baseline, GPU-composited collapse on scroll) */}
+      <div
+        ref={heroBandRef}
+        className="w-full bg-white text-black dark:bg-black dark:text-white border-b border-neutral-200 dark:border-neutral-800 overflow-hidden"
+      >
+        <div className="container-wide pt-3 pb-1 md:pt-4 md:pb-1 flex items-center justify-center">
+          <button
+            ref={heroWordmarkRef}
+            type="button"
+            onClick={handleBrandClick}
+            aria-label="ARA — scroll to top"
+            className="font-display text-[clamp(4.5rem,16vw,13rem)] font-bold tracking-tighter leading-[0.82] select-none will-change-transform origin-center cursor-pointer focus:outline-none"
           >
-            <span>ARA</span>
-            <span className="text-[10px] font-sans uppercase tracking-widest text-muted-foreground border border-separator px-1.5 py-0.5">
-              RESEAR
-            </span>
-          </Link>
+            ARA
+          </button>
+        </div>
+      </div>
 
-          {/* Desktop Navigation - Centered */}
-          <nav className="hidden md:flex items-center gap-10 absolute left-1/2 -translate-x-1/2">
-            {navItems.map((item) => (
-              <Link
-                key={item.path}
-                to={item.path}
-                className={`text-xs font-sans tracking-widest uppercase transition-all duration-300 hover:tracking-[0.2em] ${
-                  location.pathname === item.path
-                    ? "text-foreground"
-                    : "text-foreground/80 hover:text-foreground"
-                }`}
-              >
-                {item.label}
-              </Link>
-            ))}
-          </nav>
-
-          {/* Right - Theme Toggle */}
-          <div className="hidden md:flex items-center gap-3">
-            <Button asChild variant="ghost" size="sm" className="text-xs">
-              <Link to="/capture"><Mic aria-hidden /> Quick Spark</Link>
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={() => setAuthOpen(true)}
-              className="text-xs text-muted-foreground hover:text-foreground inline-flex items-center gap-2"
+      {/* Theme-Aware Sticky Navbar */}
+      <header className="sticky top-0 z-50 w-full bg-white text-black dark:bg-black dark:text-white border-b border-neutral-200 dark:border-neutral-800">
+        <div className="container-wide relative">
+          <div className="flex items-center justify-between h-16 md:h-20">
+            {/* Compact Docked Brand Mark (continuous scroll-scrubbed handoff) */}
+            <Link
+              ref={navBrandRef}
+              to="/"
+              onClick={handleBrandClick}
+              style={{ opacity: 0, transform: "translate3d(0, 8px, 0)", pointerEvents: "none" }}
+              className="inline-flex items-center gap-2 font-display text-lg font-bold tracking-tight will-change-transform hover:opacity-70"
             >
+              <span>ARA</span>
+              <span className="text-[10px] font-sans uppercase tracking-widest text-neutral-500 dark:text-neutral-400 border border-neutral-200 dark:border-neutral-800 px-1.5 py-0.5">
+                RESEAR
+              </span>
+            </Link>
+
+            {/* Desktop Navigation - Centered */}
+            <nav className="hidden md:flex items-center gap-10 absolute left-1/2 -translate-x-1/2">
+              {navItems.map((item) => (
+                <Link
+                  key={item.path}
+                  to={item.path}
+                  className={`text-xs font-sans tracking-widest uppercase transition-all duration-300 hover:tracking-[0.2em] ${
+                    location.pathname === item.path
+                      ? "text-black dark:text-white"
+                      : "text-neutral-600 dark:text-neutral-400 hover:text-black dark:hover:text-white"
+                  }`}
+                >
+                  {item.label}
+                </Link>
+              ))}
+            </nav>
+
+            {/* Right - Theme Toggle & Actions */}
+            <div className="hidden md:flex items-center gap-3">
+              <Button asChild variant="ghost" size="sm" className="text-xs">
+                <Link to="/capture"><Mic aria-hidden /> Quick Spark</Link>
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => setAuthOpen(true)}
+                className="text-xs text-neutral-600 dark:text-neutral-400 hover:text-black dark:hover:text-white inline-flex items-center gap-2"
+              >
               {!isCloudMirrorConfigured ? (
                 <>
                   <span className="w-2 h-2 rounded-full bg-emerald-500" aria-hidden />
@@ -150,14 +211,14 @@ export function Header({ revealMode = false }: HeaderProps) {
 
       {/* Mobile Navigation */}
       {isMenuOpen && (
-        <div className="md:hidden fixed inset-0 top-20 bg-background z-40 animate-fade-in">
+        <div className="md:hidden fixed inset-0 top-16 bg-white dark:bg-black z-40 animate-fade-in">
           <nav className="container-wide py-12 flex flex-col gap-8">
             {navItems.map((item, index) => (
               <Link
                 key={item.path}
                 to={item.path}
                 onClick={() => setIsMenuOpen(false)}
-                className="text-4xl font-display text-foreground animate-fade-in-up"
+                className="text-4xl font-display text-black dark:text-white animate-fade-in-up"
                 style={{ animationDelay: `${index * 0.1}s` }}
               >
                 {item.label}
@@ -169,7 +230,7 @@ export function Header({ revealMode = false }: HeaderProps) {
                 setIsMenuOpen(false);
                 setAuthOpen(true);
               }}
-              className="text-left text-xs uppercase tracking-widest text-muted-foreground hover:text-foreground pt-4 inline-flex items-center gap-2"
+              className="text-left text-xs uppercase tracking-widest text-neutral-500 dark:text-neutral-400 hover:text-black dark:hover:text-white pt-4 inline-flex items-center gap-2"
             >
               {!isCloudMirrorConfigured ? (
                 <>
@@ -186,5 +247,6 @@ export function Header({ revealMode = false }: HeaderProps) {
         </div>
       )}
     </header>
+    </>
   );
 }

@@ -2,6 +2,14 @@
 @tailwind components;
 @tailwind utilities;
 
+@media (pointer: fine) {
+  *,
+  *::before,
+  *::after {
+    cursor: none !important;
+  }
+}
+
 @layer base {
   :root {
     /* Light Paper Mode (#F6F5F0 / #EFECE6 / #121211 / #DFDDD6) */

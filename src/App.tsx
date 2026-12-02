@@ -20,6 +20,7 @@ import { AudioQueueProvider } from "./context/AudioQueueContext";
 import { AuthProvider } from "./context/AuthContext";
 import { AuthDialog } from "./components/AuthDialog";
 import { MemoQueuePlayer } from "./components/MemoQueuePlayer";
+import { CustomCursor } from "./components/CustomCursor";
 
 const queryClient = new QueryClient();
 
@@ -49,6 +50,7 @@ const App = () => (
           </Routes>
           <AuthDialog />
           <MemoQueuePlayer />
+          <CustomCursor />
           </AudioQueueProvider>
           </AuthProvider>
         </BrowserRouter>

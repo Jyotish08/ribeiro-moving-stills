@@ -1,9 +1,10 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { Plus, ArrowRight, Mic } from "lucide-react";
 import { Layout } from "@/components/Layout";
 import { ArtifactSpecimenCard } from "@/components/ArtifactSpecimenCard";
 import { ArchivalAudioPlayer } from "@/components/ArchivalAudioPlayer";
+import { AwaitingReflectionIndex } from "@/components/AwaitingReflectionIndex";
 import { NewEntrySheet } from "@/components/NewEntrySheet";
 import { formatArtworkDate, getCoverImage, type Artwork } from "@/data/artworks";
 import { useArtworks } from "@/data/artworkStore";
@@ -22,10 +23,69 @@ const GRID_FILTERS: { id: GridFilter; label: string }[] = [
   { id: "SPARK", label: "Sparks" },
 ];
 
+const HERO_LINES = ["EVERY", "DEVOTION", "IS ART."];
+
 const Index = () => {
   const artworks = useArtworks();
   const [filter, setFilter] = useState<GridFilter>("ALL");
   const [newOpen, setNewOpen] = useState(false);
+  const [heroRevealed, setHeroRevealed] = useState(false);
+  const heroSectionRef = useRef<HTMLElement>(null);
+  const heroLineRefs = useRef<(HTMLSpanElement | null)[]>([]);
+  const heroSubcopyRef = useRef<HTMLParagraphElement>(null);
+
+  useEffect(() => {
+    const raf = window.requestAnimationFrame(() => setHeroRevealed(true));
+    return () => window.cancelAnimationFrame(raf);
+  }, []);
+
+  useEffect(() => {
+    let rafId = 0;
+    let currentY = window.scrollY;
+    let targetY = window.scrollY;
+    let velocity = 0;
+
+    const tick = () => {
+      targetY = window.scrollY;
+      const prevY = currentY;
+      currentY += (targetY - currentY) * 0.14;
+      velocity = (currentY - prevY) * 0.35;
+
+      const heroEl = heroSectionRef.current;
+      const heroHeight = heroEl ? Math.max(heroEl.offsetHeight, 1) : 420;
+      const progress = Math.min(1.5, Math.max(0, currentY / heroHeight));
+      const clampedSkew = Math.max(-3.5, Math.min(3.5, -velocity * 0.18));
+
+      heroLineRefs.current.forEach((el, idx) => {
+        if (!el) return;
+        const direction = idx % 2 === 0 ? 1 : -1;
+        const driftX = direction * progress * (10 + idx * 4);
+        el.style.transform = `translate3d(${driftX}px, 0, 0) skewX(${clampedSkew}deg)`;
+      });
+
+      if (heroSubcopyRef.current) {
+        heroSubcopyRef.current.style.transform = `translate3d(0, ${progress * -8}px, 0)`;
+      }
+
+      if (Math.abs(targetY - currentY) > 0.1 || Math.abs(velocity) > 0.05) {
+        rafId = window.requestAnimationFrame(tick);
+      } else {
+        rafId = 0;
+      }
+    };
+
+    const onScroll = () => {
+      if (!rafId) {
+        rafId = window.requestAnimationFrame(tick);
+      }
+    };
+
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      if (rafId) window.cancelAnimationFrame(rafId);
+    };
+  }, []);
 
   // Zone A: Live "Then vs. Now" Mirror Spotlight
   const spotlight = useMemo(() => {
@@ -57,30 +117,70 @@ const Index = () => {
   return (
     <Layout showEchelonFooter>
       {/* Compact ARA Thesis Header */}
-      <section className="container-wide pt-10 pb-10 border-b border-separator">
+      <section ref={heroSectionRef} className="container-wide pt-10 pb-10 border-b border-separator overflow-hidden">
         <div className="max-w-4xl space-y-4">
           <p className="font-mono text-[11px] uppercase tracking-widest text-muted-foreground">
             ARA // Personal Archive & Creative Mirror
           </p>
-          <h1 className="font-display text-4xl sm:text-6xl md:text-7xl font-bold tracking-tight text-foreground">
-            EVERY DEVOTION IS ART.
+          <h1 className="font-display text-4xl sm:text-6xl md:text-7xl font-bold tracking-tight text-foreground leading-[0.95]">
+            {HERO_LINES.map((line, idx) => (
+              <span key={line} className="block overflow-hidden">
+                <span
+                  ref={(el) => {
+                    heroLineRefs.current[idx] = el;
+                  }}
+                  className="inline-block will-change-transform"
+                  style={{
+                    transition: "transform 900ms cubic-bezier(0.16, 1, 0.3, 1), opacity 900ms cubic-bezier(0.16, 1, 0.3, 1)",
+                    transitionDelay: `${idx * 90}ms`,
+                    transform: heroRevealed ? "translate3d(0, 0, 0)" : "translate3d(0, 105%, 0)",
+                    opacity: heroRevealed ? 1 : 0,
+                  }}
+                >
+                  {line}
+                </span>
+              </span>
+            ))}
           </h1>
-          <p className="text-sm md:text-base text-muted-foreground max-w-2xl leading-relaxed">
-            ARA is a private, local-first personal archive and creative mirror for your code breakthroughs, proofs, essays, music, and visual work—preserving your locked original voice conviction and how your thinking evolves over time.
-          </p>
+          <div className="overflow-hidden">
+            <p
+              ref={heroSubcopyRef}
+              className="text-sm md:text-base text-muted-foreground max-w-2xl leading-relaxed will-change-transform"
+              style={{
+                transition: "transform 950ms cubic-bezier(0.16, 1, 0.3, 1), opacity 950ms cubic-bezier(0.16, 1, 0.3, 1)",
+                transitionDelay: "280ms",
+                transform: heroRevealed ? "translate3d(0, 0, 0)" : "translate3d(0, 100%, 0)",
+                opacity: heroRevealed ? 1 : 0,
+              }}
+            >
+              ARA is a private, local-first personal archive and creative mirror for your code breakthroughs, proofs, essays, music, and visual work—preserving your locked original voice conviction and how your thinking evolves over time.
+            </p>
+          </div>
           <div className="pt-2 flex flex-wrap items-center gap-3">
             <button
               type="button"
               onClick={() => setNewOpen(true)}
-              className="inline-flex items-center gap-2 bg-accent text-accent-foreground px-5 py-2.5 text-xs uppercase tracking-widest transition-opacity hover:opacity-90"
+              className="group relative overflow-hidden inline-flex items-center gap-2 rounded-none border border-black dark:border-white px-5 py-2.5 text-xs uppercase tracking-widest text-black dark:text-white transition-colors duration-300 hover:text-white dark:hover:text-black focus-visible:text-white dark:focus-visible:text-black"
             >
-              <Plus size={14} aria-hidden /> Archive an Artifact
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 z-0 origin-left scale-x-0 bg-black dark:bg-white transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-x-100 group-focus-visible:scale-x-100"
+              />
+              <span className="relative z-10 inline-flex items-center gap-2">
+                <Plus size={14} aria-hidden /> Archive an Artifact
+              </span>
             </button>
             <Link
               to="/work"
-              className="inline-flex items-center gap-2 border border-separator px-5 py-2.5 text-xs uppercase tracking-widest text-foreground hover:border-foreground transition-colors"
+              className="group relative overflow-hidden inline-flex items-center gap-2 rounded-none border border-black dark:border-white px-5 py-2.5 text-xs uppercase tracking-widest text-black dark:text-white transition-colors duration-300 hover:text-white dark:hover:text-black focus-visible:text-white dark:focus-visible:text-black"
             >
-              Open Full Archive
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 z-0 origin-left scale-x-0 bg-black dark:bg-white transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-x-100 group-focus-visible:scale-x-100"
+              />
+              <span className="relative z-10 inline-flex items-center gap-2">
+                Open Full Archive
+              </span>
             </Link>
           </div>
           <p className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground pt-1">
@@ -184,45 +284,7 @@ const Index = () => {
       )}
 
       {/* Zone B: Unvisited Moments Queue */}
-      {unvisited.length > 0 && (
-        <section className="container-wide py-10 border-b border-separator" aria-label="Unvisited Moments Queue">
-          <div className="mb-5">
-            <p className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground">
-              Zone B · Unvisited Moments Queue
-            </p>
-            <h2 className="font-display text-xl md:text-2xl font-bold tracking-tight mt-1">
-              Artifacts Awaiting Reflection
-            </h2>
-          </div>
-
-          <div className="flex gap-4 overflow-x-auto pb-2">
-            {unvisited.map((item) => (
-              <div
-                key={item.id}
-                className="min-w-[260px] max-w-[300px] shrink-0 border border-separator bg-card p-4 flex flex-col justify-between gap-4"
-              >
-                <div className="space-y-1.5">
-                  <p className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground">
-                    {item.eraLabel} · {formatArtworkDate(item.dateCreated)}
-                  </p>
-                  <h3 className="font-sans text-sm font-semibold uppercase tracking-wide truncate">
-                    {item.title}
-                  </h3>
-                  <p className="font-serif italic text-xs text-muted-foreground line-clamp-2">
-                    “{item.initialDriveNote}”
-                  </p>
-                </div>
-                <Link
-                  to={`/work/${item.id}`}
-                  className="font-mono text-[11px] uppercase tracking-widest text-accent hover:underline inline-flex items-center gap-1"
-                >
-                  Open & Record Reflection →
-                </Link>
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
+      {unvisited.length > 0 && <AwaitingReflectionIndex items={unvisited} />}
 
       {/* Zone C: Recent Archive Nodes Grid */}
       <section className="container-wide py-12 pb-24" aria-label="Recent Archive Nodes">

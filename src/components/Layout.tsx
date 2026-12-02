@@ -22,7 +22,7 @@ export function Layout({
   return (
     <div className={`min-h-screen flex flex-col ${piece ? "pb-24" : ""}`}>
       <Header revealMode={headerRevealMode} />
-      <main className={`flex-1 ${noPadding ? '' : 'pt-20 md:pt-24'}`}>
+      <main className="flex-1">
         {children}
       </main>
       {!hideFooter && (
