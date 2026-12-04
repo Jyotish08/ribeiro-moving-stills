@@ -8,6 +8,7 @@ import {
   type AudioMeta,
 } from "@/data/artworks";
 import { formatSealDate, isMemoSealed } from "@/data/resurface";
+import { useResolvedMediaUrl } from "@/lib/media";
 
 interface VoiceMemoPlayerProps {
   /** Used to give each memo its own (decorative) waveform shape. */
@@ -50,6 +51,7 @@ export function VoiceMemoPlayer({ seed, audioUrl, audioMeta, sealedUntil, size =
   const [duration, setDuration] = useState(audioMeta.durationSeconds);
   const bars = useWaveform(seed);
   const { sealed, daysRemaining } = isMemoSealed({ sealedUntil });
+  const resolvedAudioUrl = useResolvedMediaUrl(audioUrl);
 
   useEffect(() => {
     setStatus("ready");
@@ -150,7 +152,7 @@ export function VoiceMemoPlayer({ seed, audioUrl, audioMeta, sealedUntil, size =
     <div className={cn("border border-separator", compact ? "p-4 space-y-3" : "p-5 md:p-8 space-y-5")}>
       <audio
         ref={audioRef}
-        src={audioUrl}
+        src={resolvedAudioUrl}
         preload="metadata"
         onLoadedMetadata={(e) => {
           const d = e.currentTarget.duration;

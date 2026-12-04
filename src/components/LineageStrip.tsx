@@ -3,9 +3,15 @@ import { Link } from "react-router-dom";
 import { ArrowDown, Split, Columns2 } from "lucide-react";
 import { type Artwork, getCoverImage } from "@/data/artworks";
 import { getParent, getChildren, getSiblings, getLineageChain } from "@/data/lineage";
+import { useResolvedMediaUrl } from "@/lib/media";
 import { Button } from "@/components/ui/button";
 import { MediumBadge } from "./MediumBadge";
 import { CrossroadsModal } from "./CrossroadsModal";
+
+function BranchCoverImg({ branch }: { branch: Artwork }) {
+  const src = useResolvedMediaUrl(getCoverImage(branch));
+  return <img src={src} alt={branch.mediaPreview.alt} className="w-full aspect-[16/9] object-cover" />;
+}
 
 export function LineageStrip({ artwork, all, onBranch }: { artwork: Artwork; all: Artwork[]; onBranch: () => void }) {
   const [compareOpen, setCompareOpen] = useState(false);
@@ -39,7 +45,7 @@ export function LineageStrip({ artwork, all, onBranch }: { artwork: Artwork; all
           <p className="text-label">Branches · {branches.length}</p>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             {branches.map((branch) => <Link key={branch.id} to={`/work/${branch.id}`} className="group border border-separator p-4 space-y-3 hover:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring min-w-0">
-              <img src={getCoverImage(branch)} alt={branch.mediaPreview.alt} className="w-full aspect-[16/9] object-cover" />
+              <BranchCoverImg branch={branch} />
               <h3 className="font-display text-lg break-words group-hover:text-accent">{branch.title}</h3>
               <div className="flex flex-wrap items-center gap-2 text-muted-foreground"><MediumBadge medium={branch.medium} />{branch.eraLabel && <span className="text-label break-words">{branch.eraLabel}</span>}{branch.status === "spark" && <span className="text-label">Spark</span>}</div>
               {branch.branchNote && <p className="text-sm text-muted-foreground break-words">{branch.branchNote}</p>}

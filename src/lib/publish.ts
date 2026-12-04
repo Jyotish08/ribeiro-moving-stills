@@ -1,6 +1,7 @@
 import type { Artwork, MediaPreview, RevisitMemo, VoicePin } from "@/data/artworks";
 import { resolveRoomArtworks, type Room } from "@/data/rooms";
 import { slugify } from "@/data/artworkStore";
+import { resolveMediaBlob, validateMediaMagicBytes } from "./media";
 import { supabase } from "./supabase";
 
 const BUCKET = "showcase-media";
@@ -105,17 +106,20 @@ function extForMime(mime: string, fallback: string): string {
   if (mime === "image/jpeg") return "jpg";
   if (mime === "image/png") return "png";
   if (mime === "image/webp") return "webp";
+  if (mime === "image/gif") return "gif";
+  if (mime === "image/avif") return "avif";
+  if (mime === "image/heic") return "heic";
   if (mime === "audio/webm") return "webm";
   if (mime === "audio/mp4") return "mp4";
   if (mime === "audio/ogg") return "ogg";
   if (mime === "audio/mpeg") return "mp3";
+  if (mime === "audio/wav") return "wav";
   return fallback;
 }
 
-async function fetchAsBlob(src: string): Promise<Blob> {
-  const res = await fetch(src);
-  if (!res.ok) throw new Error(`Could not read media (${res.status}).`);
-  return res.blob();
+function sanitizeStorageSegment(segment: string): string {
+  const cleaned = segment.replace(/[^a-zA-Z0-9._-]+/g, "-").replace(/\.+/g, ".").replace(/^\.+|\.+$/g, "");
+  return cleaned || "asset";
 }
 
 async function uploadShowcaseAsset(
@@ -130,15 +134,20 @@ async function uploadShowcaseAsset(
     return src;
   }
 
-  const blob = await fetchAsBlob(src);
+  const blob = await resolveMediaBlob(src);
   const rawMime = blob.type.split(";")[0].trim().toLowerCase();
+  const safeFolder = sanitizeStorageSegment(folder);
+  const safeName = sanitizeStorageSegment(name);
 
   if (kind === "image") {
-    const mime = ALLOWED_IMAGE_MIMES.has(rawMime) ? rawMime : "image/jpeg";
     if (rawMime.startsWith("video/")) {
       throw new Error("Videos cannot be uploaded to Showcase Storage.");
     }
-    const path = `${userId}/${folder}/${name}.${extForMime(mime, "jpg")}`;
+    const isSvg = rawMime === "image/svg+xml" || src.endsWith(".svg");
+    const detectedMime = isSvg ? "image/svg+xml" : await validateMediaMagicBytes(blob, "image");
+    const mime = ALLOWED_IMAGE_MIMES.has(detectedMime) ? detectedMime : detectedMime;
+    const ext = isSvg ? "svg" : extForMime(mime, "jpg");
+    const path = `${userId}/${safeFolder}/${safeName}.${ext}`;
     const { error } = await supabase.storage.from(BUCKET).upload(path, blob, {
       contentType: mime,
       upsert: true,
@@ -146,11 +155,12 @@ async function uploadShowcaseAsset(
     if (error) throw error;
     return supabase.storage.from(BUCKET).getPublicUrl(path).data.publicUrl;
   } else {
-    const mime = ALLOWED_AUDIO_MIMES.has(rawMime) ? rawMime : "audio/webm";
     if (rawMime.startsWith("video/")) {
       throw new Error("Videos cannot be uploaded to Showcase Storage.");
     }
-    const path = `${userId}/${folder}/${name}.${extForMime(mime, "webm")}`;
+    const detectedMime = await validateMediaMagicBytes(blob, "audio");
+    const mime = ALLOWED_AUDIO_MIMES.has(detectedMime) ? detectedMime : detectedMime;
+    const path = `${userId}/${safeFolder}/${safeName}.${extForMime(mime, "webm")}`;
     const { error } = await supabase.storage.from(BUCKET).upload(path, blob, {
       contentType: mime,
       upsert: true,

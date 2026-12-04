@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Mic, Square, RotateCcw, Check, MicOff, AlertCircle, Lock } from "lucide-react";
 import { VoiceMemoPlayer } from "./VoiceMemoPlayer";
 import { formatDuration } from "@/data/artworks";
-import { blobToDataUrl } from "@/lib/media";
+import { storeMediaBlob } from "@/lib/media";
 import { cn } from "@/lib/utils";
 import { Button } from "./ui/button";
 
@@ -89,6 +89,7 @@ export function VoiceRecorder({ onConfirm, onCancel, confirmLabel = "Use this ta
       mountedRef.current = false;
       window.clearInterval(tickRef.current);
       if (recorderRef.current?.state === "recording") recorderRef.current.stop();
+      chunksRef.current = [];
       stopStream();
       };
     },
@@ -130,17 +131,19 @@ export function VoiceRecorder({ onConfirm, onCancel, confirmLabel = "Use this ta
     };
     recorder.onstop = async () => {
       stopStream();
+      const chunks = chunksRef.current;
+      chunksRef.current = [];
       if (!mountedRef.current) return;
       setState("requesting");
       const durationSeconds = Math.max(1, Math.round((performance.now() - startedAtRef.current) / 1000));
       const type = recorder.mimeType || mimeType || "audio/webm";
-      const blob = new Blob(chunksRef.current, { type });
+      const blob = new Blob(chunks, { type });
       if (blob.size === 0) {
         setState("error");
         return;
       }
       try {
-        const audioUrl = await blobToDataUrl(blob);
+        const audioUrl = await storeMediaBlob(blob, "audio");
         if (!mountedRef.current) return;
         const recordedTake = { audioUrl, durationSeconds, recordedAt: startedAtIso, mimeType: type };
         setTake(recordedTake);

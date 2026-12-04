@@ -8,8 +8,14 @@ import { AwaitingReflectionIndex } from "@/components/AwaitingReflectionIndex";
 import { NewEntrySheet } from "@/components/NewEntrySheet";
 import { formatArtworkDate, getCoverImage, type Artwork } from "@/data/artworks";
 import { useArtworks } from "@/data/artworkStore";
+import { useResolvedMediaUrl } from "@/lib/media";
 import { resolveArtifactDomain, type ArtifactDomain } from "@/types/artifact";
 import { cn } from "@/lib/utils";
+
+function ArchiveNodeImage({ artwork }: { artwork: Artwork }) {
+  const src = useResolvedMediaUrl(getCoverImage(artwork));
+  return <img src={src} alt={artwork.mediaPreview.alt} className="w-full h-full object-cover" />;
+}
 
 type GridFilter = "ALL" | ArtifactDomain;
 
@@ -350,11 +356,7 @@ const Index = () => {
               >
                 {hasVisual ? (
                   <div className="relative w-full h-full">
-                    <img
-                      src={getCoverImage(artwork)}
-                      alt={artwork.mediaPreview.alt}
-                      className="w-full h-full object-cover"
-                    />
+                    <ArchiveNodeImage artwork={artwork} />
                     <div className="absolute inset-x-0 bottom-0 bg-background/90 border-t border-separator p-3 flex items-center justify-between gap-2">
                       <span className="text-xs font-medium uppercase tracking-wider truncate">
                         {artwork.title}

@@ -12,11 +12,13 @@ import {
   migrateLegacy,
   normalizeState,
   parseArchive,
+  serializeArchiveToBlob,
   slugify,
   withOriginalMemo,
   withRevisitMemo,
   type StoredState,
 } from "./artworkStore";
+import { makeMediaRef } from "@/lib/media";
 import type { RevisitMemo } from "./artworks";
 
 const entry = {
@@ -188,5 +190,73 @@ describe("export / import archive", () => {
     const { state, added } = mergeImported(local, incoming);
     expect(state.revisits["static-bloom"].map((r) => r.id)).toEqual(["a", "b"]);
     expect(added.revisits).toBe(1);
+  });
+
+  it("importing merges spatial voice pins without overwriting existing pins", () => {
+    const withPin: StoredState = {
+      ...local,
+      pins: { "static-bloom": [{ id: "pin-1", xPct: 20, yPct: 30, audioUrl: "data:audio/webm;base64,ONE", durationSec: 4 }] },
+    };
+    const incoming: StoredState = {
+      entries: [],
+      memos: {},
+      revisits: {},
+      pins: {
+        "static-bloom": [
+          { id: "pin-1", xPct: 99, yPct: 99, audioUrl: "data:audio/webm;base64,CLOBBER", durationSec: 9 },
+          { id: "pin-2", xPct: 50, yPct: 60, audioUrl: "data:audio/webm;base64,TWO", durationSec: 3 },
+        ],
+      },
+    };
+    const { state, added } = mergeImported(withPin, incoming);
+    expect(state.pins?.["static-bloom"].map((p) => p.id)).toEqual(["pin-1", "pin-2"]);
+    expect(state.pins?.["static-bloom"][0].xPct).toBe(20);
+    expect(added.pins).toBe(1);
+  });
+
+  it("rejects archives containing path-traversal IDs", () => {
+    const crafted = buildArchive({
+      entries: [{ ...entry, id: "../../etc/passwd" }],
+      memos: {},
+      revisits: {},
+    });
+    expect(() => parseArchive(JSON.stringify(crafted))).toThrow(ArchiveError);
+  });
+
+  it("serializes media:<sha256> refs via chunked Blob parts (>1.5MB) and round-trips identically", async () => {
+    // 1.7 MB binary payload (> BASE64_CHUNK_BYTES = 1.5 MB) to exercise multi-chunk streaming
+    const payload = new Uint8Array(1_750_003);
+    for (let i = 0; i < payload.length; i++) payload[i] = (i * 17 + 3) & 0xff;
+    const hash = "e".repeat(64);
+    const ref = makeMediaRef(hash);
+
+    const stateWithMedia: StoredState = {
+      entries: [
+        {
+          ...entry,
+          mediaPreview: { kind: "video", src: ref, poster: ref, alt: "chunked video" },
+          audioUrl: ref,
+        },
+      ],
+      memos: {},
+      revisits: {},
+      pins: {
+        [entry.id]: [{ id: "pin-1", xPct: 10, yPct: 20, audioUrl: ref, durationSec: 2 }],
+      },
+    };
+
+    const blob = await serializeArchiveToBlob(stateWithMedia, async (h) =>
+      h === hash ? { blob: new Blob([payload], { type: "video/mp4" }), mimeType: "video/mp4" } : undefined,
+    );
+    expect(blob).toBeInstanceOf(Blob);
+
+    const text = await blob.text();
+    const parsed = parseArchive(text);
+    const expectedDataUrl = `data:video/mp4;base64,${Buffer.from(payload).toString("base64")}`;
+    expect(parsed.entries[0].audioUrl).toBe(expectedDataUrl);
+    if (parsed.entries[0].mediaPreview.kind === "video") {
+      expect(parsed.entries[0].mediaPreview.src).toBe(expectedDataUrl);
+    }
+    expect(parsed.pins?.[entry.id][0].audioUrl).toBe(expectedDataUrl);
   });
 });

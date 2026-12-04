@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Mic, Square, Upload, RotateCcw, AlertCircle, CheckCircle2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { blobToDataUrl } from "@/lib/media";
+import { storeMediaBlob, useResolvedMediaUrl } from "@/lib/media";
 import type { RecordedTake } from "./VoiceRecorder";
 
 export type RecorderState =
@@ -45,6 +45,7 @@ export function VoiceCapsuleRecorder({
   const timerRef = useRef<number | null>(null);
   const chunksRef = useRef<Blob[]>([]);
   const fileRef = useRef<HTMLInputElement>(null);
+  const resolvedTakeUrl = useResolvedMediaUrl(take?.audioUrl);
 
   const cleanupAudio = () => {
     if (rafRef.current !== null) {
@@ -124,14 +125,17 @@ export function VoiceCapsuleRecorder({
 
       recorder.onstop = async () => {
         const durationSeconds = Math.max(1, Math.min(MAX_SECONDS, Math.round((Date.now() - startedAt) / 1000)));
+        const chunks = chunksRef.current;
+        chunksRef.current = [];
         cleanupAudio();
         try {
-          const blob = new Blob(chunksRef.current, { type: recorder.mimeType || "audio/webm" });
-          const audioUrl = await blobToDataUrl(blob);
+          const blob = new Blob(chunks, { type: recorder.mimeType || "audio/webm" });
+          const audioUrl = await storeMediaBlob(blob, "audio");
           onTakeChange({
             audioUrl,
             durationSeconds,
             recordedAt: new Date().toISOString(),
+            mimeType: blob.type || "audio/webm",
           });
           setState("recorded");
         } catch (err) {
@@ -171,11 +175,12 @@ export function VoiceCapsuleRecorder({
     setErrorMessage(null);
     setSkipped(false);
     try {
-      const audioUrl = await blobToDataUrl(file);
+      const audioUrl = await storeMediaBlob(file, "audio");
       onTakeChange({
         audioUrl,
         durationSeconds: 15,
         recordedAt: new Date().toISOString(),
+        mimeType: file.type || "audio/mpeg",
       });
       setState("recorded");
     } catch (err) {
@@ -274,7 +279,7 @@ export function VoiceCapsuleRecorder({
               <RotateCcw size={12} aria-hidden /> Re-record
             </button>
           </div>
-          <audio src={take.audioUrl} controls className="w-full h-9" />
+          <audio src={resolvedTakeUrl} controls className="w-full h-9" />
         </div>
       )}
 

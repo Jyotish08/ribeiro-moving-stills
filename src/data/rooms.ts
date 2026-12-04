@@ -1,7 +1,8 @@
 import { useSyncExternalStore } from "react";
 import { type Artwork } from "./artworks";
 import { slugify } from "./artworkStore";
-import { idbDelete, idbGet, idbSet, requestPersistentStorage } from "@/lib/db";
+import { idbDelete, idbGet, idbSet, isIndexedDBAvailable, requestPersistentStorage, withStorageLock } from "@/lib/db";
+import { IDB_ROOMS_KEY, reconcileOrphanedMediaLocked } from "@/lib/mediaGc";
 
 export interface Room {
   id: string;
@@ -17,7 +18,6 @@ export interface Room {
 
 export type NewRoomInput = Omit<Room, "id" | "slug" | "createdAt">;
 
-const ROOMS_KEY = "rooms:v1";
 const isBrowser = typeof window !== "undefined";
 
 /** Reorder an item in `ids` from `fromIndex` to `toIndex` without mutating the input. */
@@ -71,24 +71,30 @@ function notify() {
   listeners.forEach((l) => l());
 }
 
+async function readStoredRooms(): Promise<Room[]> {
+  if (!isIndexedDBAvailable()) return rooms;
+  const stored = await idbGet<Room[]>(IDB_ROOMS_KEY);
+  return Array.isArray(stored) ? stored : [];
+}
+
 async function hydrateRooms() {
-  try {
-    const stored = await idbGet<Room[]>(ROOMS_KEY);
-    if (Array.isArray(stored)) {
-      rooms = stored;
+  await withStorageLock(async () => {
+    try {
+      rooms = await readStoredRooms();
+    } catch {
+      /* fallback to empty in-memory list */
     }
-  } catch {
-    /* fallback to empty in-memory list */
-  }
-  ready = true;
-  notify();
+    ready = true;
+    notify();
+  });
 }
 
 const hydrated: Promise<void> = isBrowser ? hydrateRooms() : Promise.resolve();
 
 async function persistRooms(next: Room[]) {
-  if (next.length === 0) await idbDelete(ROOMS_KEY);
-  else await idbSet(ROOMS_KEY, next);
+  if (!isIndexedDBAvailable()) return;
+  if (next.length === 0) await idbDelete(IDB_ROOMS_KEY);
+  else await idbSet(IDB_ROOMS_KEY, next);
 }
 
 export async function createRoom(input: NewRoomInput): Promise<Room> {
@@ -96,33 +102,43 @@ export async function createRoom(input: NewRoomInput): Promise<Room> {
   if (!canCreateRoom(input)) {
     throw new Error("Give the room a title and pick between 3 and 5 pieces.");
   }
-  const base = slugify(input.title.trim());
-  const taken = new Set(rooms.map((r) => r.slug));
-  let slug = base;
-  for (let n = 2; taken.has(slug); n++) slug = `${base}-${n}`;
+  return withStorageLock(async () => {
+    const latest = await readStoredRooms();
+    const base = slugify(input.title.trim());
+    const taken = new Set(latest.map((r) => r.slug));
+    let slug = base;
+    for (let n = 2; taken.has(slug); n++) slug = `${base}-${n}`;
 
-  const room: Room = {
-    ...input,
-    id: `rm-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
-    slug,
-    title: input.title.trim(),
-    subtitle: input.subtitle.trim(),
-    createdAt: new Date().toISOString(),
-  };
-  const next = [room, ...rooms];
-  rooms = next;
-  notify();
-  await persistRooms(next);
-  requestPersistentStorage();
-  return room;
+    const room: Room = {
+      ...input,
+      id: `rm-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+      slug,
+      title: input.title.trim(),
+      subtitle: input.subtitle.trim(),
+      createdAt: new Date().toISOString(),
+    };
+    const next = [room, ...latest];
+    await persistRooms(next);
+    rooms = next;
+    notify();
+    requestPersistentStorage();
+    return room;
+  });
 }
 
 export async function deleteRoom(id: string): Promise<void> {
   await hydrated;
-  const next = rooms.filter((r) => r.id !== id);
-  rooms = next;
-  notify();
-  await persistRooms(next);
+  await withStorageLock(async () => {
+    const latest = await readStoredRooms();
+    const target = latest.find((r) => r.id === id);
+    const next = latest.filter((r) => r.id !== id);
+    await persistRooms(next);
+    rooms = next;
+    notify();
+    if (target?.introAudioUrl) {
+      await reconcileOrphanedMediaLocked().catch(() => {});
+    }
+  });
 }
 
 function subscribe(listener: () => void) {

@@ -1,4 +1,5 @@
 import type { MediaPreview as MediaPreviewData, VoicePin } from "@/data/artworks";
+import { useResolvedMediaUrl } from "@/lib/media";
 import { MoodboardOSPreview } from "./previews/MoodboardOSPreview";
 import { LiveSiteFrame } from "./LiveSiteFrame";
 import { SpatialPinOverlay } from "./SpatialPinOverlay";
@@ -31,15 +32,19 @@ export function MediaPreview({
   hidePins = false,
   onAddPin,
 }: MediaPreviewProps) {
+  const bgImageSrc = useResolvedMediaUrl(
+    mode === "background" ? (preview.kind === "image" ? preview.src : preview.poster) : null,
+  );
+  const bgVideoSrc = useResolvedMediaUrl(mode === "background" && preview.kind === "video" ? preview.src : null);
+
   if (mode === "background") {
     const cls = "absolute inset-0 w-full h-full object-cover";
     if (preview.kind === "video") {
       return (
-        <video className={cls} src={preview.src} poster={preview.poster} autoPlay muted loop playsInline aria-label={preview.alt} />
+        <video className={cls} src={bgVideoSrc} poster={bgImageSrc} autoPlay muted loop playsInline aria-label={preview.alt} />
       );
     }
-    const src = preview.kind === "image" ? preview.src : preview.poster;
-    return <img src={src} alt={preview.alt} className={cls} />;
+    return <img src={bgImageSrc} alt={preview.alt} className={cls} />;
   }
 
   const full = <FullPreview preview={preview} pins={pins} placingPin={placingPin} hidePins={hidePins} onAddPin={onAddPin} />;
@@ -62,12 +67,15 @@ function FullPreview({
   hidePins: boolean;
   onAddPin?: (pin: Omit<VoicePin, "id">) => Promise<void> | void;
 }) {
+  const resolvedSrc = useResolvedMediaUrl(preview.kind === "image" || preview.kind === "video" ? preview.src : null);
+  const resolvedPoster = useResolvedMediaUrl(preview.kind === "video" ? preview.poster : null);
+
   switch (preview.kind) {
     case "image":
       return (
         <SpatialPinOverlay pins={pins} placing={placingPin} hidden={hidePins} onAddPin={onAddPin}>
           <div className="image-reveal">
-            <img src={preview.src} alt={preview.alt} className="w-full" />
+            <img src={resolvedSrc} alt={preview.alt} className="w-full" />
           </div>
         </SpatialPinOverlay>
       );
@@ -75,8 +83,8 @@ function FullPreview({
       return (
         <video
           className="w-full"
-          src={preview.src}
-          poster={preview.poster}
+          src={resolvedSrc}
+          poster={resolvedPoster}
           autoPlay
           muted
           loop

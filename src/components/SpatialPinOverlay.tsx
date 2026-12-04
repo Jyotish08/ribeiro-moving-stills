@@ -3,6 +3,7 @@ import { Pause, Play, X } from "lucide-react";
 import { formatDuration, type VoicePin } from "@/data/artworks";
 import { computePinCoords } from "@/data/pins";
 import { VoiceRecorder, type RecordedTake } from "./VoiceRecorder";
+import { useResolvedMediaUrl } from "@/lib/media";
 import { cn } from "@/lib/utils";
 
 interface SpatialPinOverlayProps {
@@ -163,15 +164,16 @@ function PinPlaybackPopover({
 }) {
   const audioRef = useRef<HTMLAudioElement>(null);
   const [playing, setPlaying] = useState(false);
+  const resolvedPinAudioUrl = useResolvedMediaUrl(pin.audioUrl);
 
   useEffect(() => {
     const el = audioRef.current;
-    if (!el) return;
+    if (!el || !resolvedPinAudioUrl) return;
     el.currentTime = 0;
     el.play()
       .then(() => setPlaying(true))
       .catch(() => setPlaying(false));
-  }, [pin.id]);
+  }, [pin.id, resolvedPinAudioUrl]);
 
   const toggle = async () => {
     const el = audioRef.current;
@@ -194,7 +196,7 @@ function PinPlaybackPopover({
     >
       <audio
         ref={audioRef}
-        src={pin.audioUrl}
+        src={resolvedPinAudioUrl}
         onPlay={() => setPlaying(true)}
         onPause={() => setPlaying(false)}
         onEnded={() => setPlaying(false)}

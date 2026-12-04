@@ -11,7 +11,8 @@ import { NewEntrySheet } from "@/components/NewEntrySheet";
 import { LineageStrip } from "@/components/LineageStrip";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { formatArtworkDate, type Artwork } from "@/data/artworks";
-import { addRevisitMemo, attachVoiceMemo, exportArchive, todayISODate, useArtwork, useArtworks, useStoreReady } from "@/data/artworkStore";
+import { addRevisitMemo, attachVoiceMemo, exportArchiveBlob, todayISODate, useArtwork, useArtworks, useStoreReady } from "@/data/artworkStore";
+import { downloadJsonFile, useResolvedMediaUrl } from "@/lib/media";
 import { useAuth } from "@/context/AuthContext";
 import { isCloudMirrorConfigured } from "@/lib/supabase";
 import { getPublishedArtworkStatus, publishArtwork, unpublishArtwork } from "@/lib/publish";
@@ -33,6 +34,10 @@ const Project = () => {
   const [compareOpen, setCompareOpen] = useState(false);
   const [sequencePlaying, setSequencePlaying] = useState(false);
   const sequenceAudioRef = useRef<HTMLAudioElement | null>(null);
+  const resolvedSequenceFirst = useResolvedMediaUrl(artwork?.audioUrl);
+  const resolvedSequenceSecond = useResolvedMediaUrl(
+    artwork?.revisitMemos?.[artwork.revisitMemos.length - 1]?.audioUrl,
+  );
 
   const blindParam = searchParams.get("blind") === "1";
   const [blindEnabled, setBlindEnabled] = useState(blindParam);
@@ -56,6 +61,7 @@ const Project = () => {
         sequenceAudioRef.current.pause();
         sequenceAudioRef.current = null;
       }
+      setSequencePlaying(false);
     };
   }, [id, artwork?.blindRevealDefault, searchParams]);
 
@@ -120,7 +126,7 @@ const Project = () => {
   };
 
   const playThenNowSequence = () => {
-    if (!audioUrl || !latestRevisit?.audioUrl) return;
+    if (!resolvedSequenceFirst || !resolvedSequenceSecond) return;
     if (sequencePlaying && sequenceAudioRef.current) {
       sequenceAudioRef.current.pause();
       sequenceAudioRef.current = null;
@@ -128,12 +134,12 @@ const Project = () => {
       return;
     }
 
-    const first = new Audio(audioUrl);
+    const first = new Audio(resolvedSequenceFirst);
     sequenceAudioRef.current = first;
     setSequencePlaying(true);
 
     first.onended = () => {
-      const second = new Audio(latestRevisit.audioUrl);
+      const second = new Audio(resolvedSequenceSecond);
       sequenceAudioRef.current = second;
       second.onended = () => {
         setSequencePlaying(false);
@@ -436,13 +442,8 @@ const Project = () => {
                   type="button"
                   onClick={async () => {
                     try {
-                      const text = await exportArchive();
-                      const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
-                      const a = document.createElement("a");
-                      a.href = url;
-                      a.download = `ara-archive-${todayISODate()}.json`;
-                      a.click();
-                      setTimeout(() => URL.revokeObjectURL(url), 1000);
+                      const blob = await exportArchiveBlob();
+                      downloadJsonFile(`ara-archive-${todayISODate()}.json`, blob);
                       toast.success("Artifact archive exported");
                     } catch (err) {
                       toast.error("Export failed", { description: (err as Error).message });

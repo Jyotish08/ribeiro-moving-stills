@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import type { Artwork } from "@/data/artworks";
+import { useResolvedMediaUrl } from "@/lib/media";
 
 interface AudioQueueState {
   queue: Artwork[];
@@ -28,14 +29,16 @@ export function AudioQueueProvider({ children }: { children: ReactNode }) {
   const [duration, setDuration] = useState(0);
   const [failed, setFailed] = useState<string | null>(null);
   const piece = queue[index];
+  const resolvedAudioUrl = useResolvedMediaUrl(piece?.audioUrl);
 
   useEffect(() => {
     const el = audioRef.current;
     if (!el || !piece) return;
     setCurrent(0);
     setDuration(piece.audioMeta.durationSeconds);
+    if (!resolvedAudioUrl) return;
     el.play().catch(() => setPlaying(false));
-  }, [piece]);
+  }, [piece, resolvedAudioUrl]);
 
   const closeQueue = () => {
     audioRef.current?.pause();
@@ -70,7 +73,7 @@ export function AudioQueueProvider({ children }: { children: ReactNode }) {
       <audio
         ref={audioRef}
         data-global-memo-audio
-        src={piece?.audioUrl ?? undefined}
+        src={resolvedAudioUrl}
         preload="auto"
         onPlay={() => { setPlaying(true); setFailed(null); }}
         onPause={() => setPlaying(false)}

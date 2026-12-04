@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Play, Pause } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useResolvedMediaUrl } from "@/lib/media";
 
 interface ArchivalAudioPlayerProps {
   src: string;
@@ -29,6 +30,7 @@ export function ArchivalAudioPlayer({
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(durationSeconds);
   const [speedIdx, setSpeedIdx] = useState(0);
+  const resolvedSrc = useResolvedMediaUrl(src);
 
   const isOriginal = variant === "original";
   const accentColor = isOriginal ? "var(--accent-capsule)" : "var(--accent-drift)";
@@ -66,7 +68,7 @@ export function ArchivalAudioPlayer({
     <div className={cn("border border-separator bg-background p-3 space-y-2.5", className)}>
       <audio
         ref={audioRef}
-        src={src}
+        src={resolvedSrc}
         preload="metadata"
         onPlay={() => setPlaying(true)}
         onPause={() => setPlaying(false)}

@@ -5,7 +5,8 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/context/AuthContext";
 import { supabase, isCloudMirrorConfigured } from "@/lib/supabase";
-import { exportArchive, todayISODate } from "@/data/artworkStore";
+import { exportArchiveBlob, todayISODate } from "@/data/artworkStore";
+import { downloadJsonFile } from "@/lib/media";
 
 const fieldCls =
   "w-full bg-transparent border-b border-separator py-2 text-base text-foreground placeholder:text-muted-foreground/60 focus:outline-none focus:border-accent transition-colors";
@@ -88,13 +89,8 @@ export function AuthDialog() {
               type="button"
               onClick={async () => {
                 try {
-                  const text = await exportArchive();
-                  const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
-                  const a = document.createElement("a");
-                  a.href = url;
-                  a.download = `ara-archive-${todayISODate()}.json`;
-                  a.click();
-                  setTimeout(() => URL.revokeObjectURL(url), 1000);
+                  const blob = await exportArchiveBlob();
+                  downloadJsonFile(`ara-archive-${todayISODate()}.json`, blob);
                   toast.success("Archive exported");
                 } catch (e) {
                   toast.error("Export failed", { description: (e as Error).message });

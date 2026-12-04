@@ -9,6 +9,7 @@ import {
   getCoverImage,
   type Artwork,
 } from "@/data/artworks";
+import { useResolvedMediaUrl } from "@/lib/media";
 
 interface ProjectListItemProps {
   artwork: Artwork;
@@ -17,6 +18,8 @@ interface ProjectListItemProps {
 export function ProjectListItem({ artwork }: ProjectListItemProps) {
   const [isHovered, setIsHovered] = useState(false);
   const { id, title, eraLabel, dateCreated, medium, emotionTag, initialDriveNote, audioUrl, audioMeta, mediaPreview } = artwork;
+  const resolvedCover = useResolvedMediaUrl(getCoverImage(artwork));
+  const resolvedVideo = useResolvedMediaUrl(mediaPreview.kind === "video" && isHovered ? mediaPreview.src : null);
   const tone = isHovered ? "text-accent-foreground" : "text-muted-foreground";
 
   return (
@@ -75,11 +78,11 @@ export function ProjectListItem({ artwork }: ProjectListItemProps) {
             }`}
           >
             {mediaPreview.kind === "video" && isHovered ? (
-              <video src={mediaPreview.src} poster={mediaPreview.poster} autoPlay muted loop playsInline className="w-full h-full object-cover" />
+              <video src={resolvedVideo} poster={resolvedCover} autoPlay muted loop playsInline className="w-full h-full object-cover" />
             ) : (artwork as Artwork & { hasVisualCover?: boolean }).hasVisualCover === false ? (
               <ArtifactSpecimenCard artwork={artwork} />
             ) : (
-              <img src={getCoverImage(artwork)} alt={mediaPreview.alt} className="w-full h-full object-cover" />
+              <img src={resolvedCover} alt={mediaPreview.alt} className="w-full h-full object-cover" />
             )}
           </div>
         </div>

@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { addArtwork, useStoreReady } from "@/data/artworkStore";
 import type { MediaPreview } from "@/data/artworks";
 import { buildSparkInput } from "@/lib/capture";
-import { MAX_VIDEO_BYTES, blobToDataUrl, imageFileToDataUrl, normalizeLiveUrl, videoPosterDataUrl } from "@/lib/media";
+import { detectVisualMediaKind, normalizeLiveUrl, storeImageFile, storeVideoWithPoster, useResolvedMediaUrl } from "@/lib/media";
 
 const fieldClass = "w-full min-w-0 bg-transparent border-b border-separator py-3 text-base text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-accent";
 
@@ -29,19 +29,20 @@ export default function Capture() {
   const [saving, setSaving] = useState(false);
   const normalizedLink = normalizeLiveUrl(link);
   const invalidLink = Boolean(link.trim() && !normalizedLink);
+  const previewThumbUrl = useResolvedMediaUrl(media ? (media.kind === "image" ? media.src : media.poster) : null);
 
   const pickFile = async (file: File | undefined) => {
     if (!file || mediaBusy || saving) return;
     setMediaBusy(true);
     setError(null);
     try {
-      if (file.type.startsWith("image/")) {
-        setMedia({ kind: "image", src: await imageFileToDataUrl(file), alt: "Quick Spark rough image" });
-      } else if (file.type.startsWith("video/")) {
-        if (file.size > MAX_VIDEO_BYTES) throw new Error("Choose a shorter video, up to 25 MB.");
-        const [src, poster] = await Promise.all([blobToDataUrl(file), videoPosterDataUrl(file)]);
+      const kind = await detectVisualMediaKind(file);
+      if (kind === "image") {
+        setMedia({ kind: "image", src: await storeImageFile(file), alt: "Quick Spark rough image" });
+      } else {
+        const { src, poster } = await storeVideoWithPoster(file);
         setMedia({ kind: "video", src, poster, alt: "Quick Spark rough video" });
-      } else throw new Error("Choose an image or a short video.");
+      }
       setMediaName(file.name);
     } catch (e) {
       setError((e as Error).message);
@@ -101,7 +102,7 @@ export default function Capture() {
             <input ref={fileRef} type="file" accept="image/*,video/*" aria-label="Image or short video" className="sr-only" onChange={(e) => { pickFile(e.target.files?.[0]); e.target.value = ""; }} />
             {media && (
               <div className="flex items-center gap-3">
-                <img src={media.kind === "image" ? media.src : media.poster} alt={media.alt} className="w-16 h-16 shrink-0 object-cover" />
+                <img src={previewThumbUrl} alt={media.alt} className="w-16 h-16 shrink-0 object-cover" />
                 <span className="flex-1 min-w-0 truncate text-sm text-muted-foreground">{mediaName}</span>
                 <Button type="button" variant="ghost" size="icon" aria-label="Remove media" onClick={() => { setMedia(null); setMediaName(""); }}><X aria-hidden /></Button>
               </div>

@@ -8,7 +8,7 @@ import type { RecordedTake } from "./VoiceRecorder";
 import { cn } from "@/lib/utils";
 import { type Artwork, type MediaPreview } from "@/data/artworks";
 import { addArtwork, canCreateEntry, type NewArtworkInput } from "@/data/artworkStore";
-import { MAX_VIDEO_BYTES, blobToDataUrl, imageFileToDataUrl, normalizeLiveUrl, videoPosterDataUrl } from "@/lib/media";
+import { detectVisualMediaKind, normalizeLiveUrl, storeImageFile, storeVideoWithPoster } from "@/lib/media";
 import { ARTIFACT_DOMAINS, ARTIFACT_DOMAIN_LIST, type ArtifactDomain } from "@/types/artifact";
 
 type MediaChoice =
@@ -83,18 +83,14 @@ export function NewEntrySheet({ open, onOpenChange, onCreated, initialStatus = "
     setMediaError(null);
     setMediaBusy(true);
     try {
-      if (file.type.startsWith("image/")) {
-        setMedia({ kind: "image", src: await imageFileToDataUrl(file), name: file.name });
-        setSurface("visual");
-      } else if (file.type.startsWith("video/")) {
-        if (file.size > MAX_VIDEO_BYTES) {
-          throw new Error(`Videos need to be under ${(MAX_VIDEO_BYTES / 1024 / 1024).toFixed(0)} MB to save in the browser.`);
-        }
-        const [src, poster] = await Promise.all([blobToDataUrl(file), videoPosterDataUrl(file)]);
-        setMedia({ kind: "video", src, poster, name: file.name });
+      const kind = await detectVisualMediaKind(file);
+      if (kind === "image") {
+        setMedia({ kind: "image", src: await storeImageFile(file), name: file.name });
         setSurface("visual");
       } else {
-        throw new Error("Please choose an image or a video file.");
+        const { src, poster } = await storeVideoWithPoster(file);
+        setMedia({ kind: "video", src, poster, name: file.name });
+        setSurface("visual");
       }
     } catch (e) {
       setMediaError((e as Error).message);

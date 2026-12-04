@@ -7,7 +7,23 @@ import holographicBust from "@/assets/holographic-bust.jpg";
 import forestDeer from "@/assets/forest-deer.jpg";
 import { artworks as seedArtworks, formatArtworkDate, type Artwork, type AudioMeta, type RevisitMemo, type VoicePin } from "./artworks";
 import { nextResurfaceStep } from "./resurface";
-import { idbDelete, idbGet, idbSet, requestPersistentStorage } from "@/lib/db";
+import {
+  idbDelete,
+  idbGet,
+  idbGetMedia,
+  idbSet,
+  isIndexedDBAvailable,
+  normalizeToPlainBlob,
+  requestPersistentStorage,
+  withStorageLock,
+} from "@/lib/db";
+import { isMediaRef, mediaHashFromRef } from "@/lib/media";
+import {
+  externalizeStateDataUrls,
+  IDB_STATE_KEY,
+  migrateInlineDataUrlsToMediaStoreLocked,
+  reconcileOrphanedMediaLocked,
+} from "@/lib/mediaGc";
 
 /**
  * Browser-only persistence for creator input.
@@ -17,7 +33,6 @@ import { idbDelete, idbGet, idbSet, requestPersistentStorage } from "@/lib/db";
 
 /** Old localStorage key (Stage 2). Migrated into IndexedDB on first load. */
 export const STORAGE_KEY = "voice-time-capsule:v1";
-const IDB_STATE_KEY = "state";
 
 /** Built-in covers for entries without an uploaded file. Stored by id so bundle hashes can change safely. */
 export const PRESET_COVERS = {
@@ -208,6 +223,10 @@ export function buildArchive(state: StoredState, now = new Date()): Archive {
   return { app: ARCHIVE_APP, version: ARCHIVE_VERSION, exportedAt: now.toISOString(), data: state };
 }
 
+function isSafeId(id: unknown): id is string {
+  return typeof id === "string" && id.length > 0 && !id.includes("..") && /^[a-zA-Z0-9._-]+$/.test(id) && id !== ".";
+}
+
 export function parseArchive(text: string): StoredState {
   let parsed: unknown;
   try {
@@ -223,10 +242,14 @@ export function parseArchive(text: string): StoredState {
     throw new ArchiveError("This archive was made by a newer version of the site.");
   }
   const data = normalizeState(a.data);
-  const valid = data.entries.every(
-    (e) => e && typeof e.id === "string" && typeof e.title === "string" && typeof e.dateCreated === "string" && e.mediaPreview,
+  const validEntries = data.entries.every(
+    (e) => e && isSafeId(e.id) && typeof e.title === "string" && typeof e.dateCreated === "string" && e.mediaPreview,
   );
-  if (!valid) throw new ArchiveError("Some pieces in this archive are incomplete, so nothing was imported.");
+  const validPins = !data.pins || Object.values(data.pins).every((list) => Array.isArray(list) && list.every((p) => p && isSafeId(p.id)));
+  const validRevisits = Object.values(data.revisits).every((list) => Array.isArray(list) && list.every((r) => r && isSafeId(r.id)));
+  if (!validEntries || !validPins || !validRevisits) {
+    throw new ArchiveError("Some pieces in this archive are incomplete or malformed, so nothing was imported.");
+  }
   return data;
 }
 
@@ -234,11 +257,17 @@ export interface ImportSummary {
   entries: number;
   memos: number;
   revisits: number;
+  pins?: number;
+}
+
+function unionPins(a: VoicePin[] = [], b: VoicePin[] = []): VoicePin[] {
+  const seen = new Set(a.map((p) => p.id));
+  return [...a, ...b.filter((p) => !seen.has(p.id))];
 }
 
 /**
  * Add everything from `incoming` that isn't already here.
- * Existing pieces, original memos and revisit notes are never overwritten.
+ * Existing pieces, original memos, revisit notes and spatial pins are never overwritten.
  */
 export function mergeImported(current: StoredState, incoming: StoredState): { state: StoredState; added: ImportSummary } {
   const entryIds = new Set(current.entries.map((e) => e.id));
@@ -261,14 +290,31 @@ export function mergeImported(current: StoredState, incoming: StoredState): { st
       ? { ...(incoming.resurfaces ?? {}), ...(current.resurfaces ?? {}) }
       : undefined;
 
+  let pinCount = 0;
+  let pins: Record<string, VoicePin[]> | undefined;
+  if (current.pins || incoming.pins) {
+    pins = { ...(current.pins ?? {}) };
+    for (const [id, list] of Object.entries(incoming.pins ?? {})) {
+      const before = pins[id]?.length ?? 0;
+      pins[id] = unionPins(pins[id], list);
+      pinCount += pins[id].length - before;
+    }
+  }
+
   return {
     state: {
       entries: [...newEntries, ...current.entries],
       memos,
       revisits,
       ...(resurfaces && Object.keys(resurfaces).length > 0 ? { resurfaces } : {}),
+      ...(pins && Object.keys(pins).length > 0 ? { pins } : {}),
     },
-    added: { entries: newEntries.length, memos: newMemoIds.length, revisits: revisitCount },
+    added: {
+      entries: newEntries.length,
+      memos: newMemoIds.length,
+      revisits: revisitCount,
+      ...(pinCount > 0 ? { pins: pinCount } : {}),
+    },
   };
 }
 
@@ -286,7 +332,7 @@ let state: StoredState = EMPTY_STATE;
 let merged = mergeArtworks(seedArtworks, state);
 let ready = !isBrowser;
 /** Falls back to localStorage only when IndexedDB can't be opened (e.g. some private modes). */
-let backend: "idb" | "local" = "idb";
+let backend: "idb" | "local" = isIndexedDBAvailable() ? "idb" : "local";
 const listeners = new Set<() => void>();
 const channel = isBrowser && "BroadcastChannel" in window ? new BroadcastChannel(ARCHIVE_APP) : null;
 
@@ -315,21 +361,35 @@ async function readStored(): Promise<StoredState | null> {
 }
 
 async function hydrate() {
-  const legacy = readLegacy();
-  let next: StoredState;
-  try {
-    const stored = await readStored();
-    next = migrateLegacy(stored, legacy);
-    if (legacy) {
-      await idbSet(IDB_STATE_KEY, next);
-      localStorage.removeItem(STORAGE_KEY);
+  await withStorageLock(async () => {
+    const legacy = readLegacy();
+    let next: StoredState;
+    if (!isIndexedDBAvailable()) {
+      backend = "local";
+      next = legacy ?? EMPTY_STATE;
+    } else {
+      try {
+        const stored = await readStored();
+        next = migrateLegacy(stored, legacy);
+        if (legacy) {
+          const ext = await externalizeStateDataUrls(next);
+          next = ext.state;
+          await idbSet(IDB_STATE_KEY, next);
+          localStorage.removeItem(STORAGE_KEY);
+        }
+        const mig = await migrateInlineDataUrlsToMediaStoreLocked();
+        if (mig.migratedState) {
+          next = (await readStored()) ?? next;
+        }
+        await reconcileOrphanedMediaLocked().catch(() => {});
+      } catch {
+        backend = "local";
+        next = legacy ?? EMPTY_STATE;
+      }
     }
-  } catch {
-    backend = "local";
-    next = legacy ?? EMPTY_STATE;
-  }
-  ready = true;
-  setState(next);
+    ready = true;
+    setState(next);
+  });
 }
 
 const hydrated: Promise<void> = isBrowser ? hydrate() : Promise.resolve();
@@ -337,7 +397,8 @@ const hydrated: Promise<void> = isBrowser ? hydrate() : Promise.resolve();
 channel?.addEventListener("message", async () => {
   if (backend !== "idb") return;
   try {
-    setState((await readStored()) ?? EMPTY_STATE);
+    const latest = await withStorageLock(async () => (await readStored()) ?? EMPTY_STATE);
+    setState(latest);
   } catch {
     /* ignore */
   }
@@ -353,22 +414,33 @@ async function persist(next: StoredState) {
   }
 }
 
-let writeChain: Promise<void> = Promise.resolve();
-
-/** Optimistically apply `next`, then save. Reverts and throws StorageFullError if saving fails. */
-async function commit(next: StoredState) {
-  const prev = state;
-  setState(next);
-  const write = writeChain.then(() => persist(next));
-  writeChain = write.catch(() => {});
-  try {
-    await write;
-    requestPersistentStorage();
-    channel?.postMessage("changed");
-  } catch {
-    setState(prev);
-    throw new StorageFullError();
-  }
+/**
+ * Serialized cross-tab read-modify-write under `ara-storage-lock`.
+ * Re-reads the latest persisted state inside the lock before computing `mutator`,
+ * and updates in-memory state only after persistence succeeds.
+ */
+async function mutateState<R>(
+  mutator: (latest: StoredState, latestMerged: Artwork[]) => { next: StoredState; result: R; skipPersist?: boolean },
+): Promise<R> {
+  await hydrated;
+  return withStorageLock(async () => {
+    const latest = backend === "idb" ? ((await readStored()) ?? EMPTY_STATE) : (readLegacy() ?? state);
+    const latestMerged = mergeArtworks(seedArtworks, latest);
+    const { next, result, skipPersist } = mutator(latest, latestMerged);
+    if (!skipPersist) {
+      try {
+        await persist(next);
+      } catch {
+        throw new StorageFullError();
+      }
+      setState(next);
+      requestPersistentStorage();
+      channel?.postMessage("changed");
+    } else {
+      setState(latest);
+    }
+    return result;
+  });
 }
 
 export type NewArtworkInput = Omit<Artwork, "id" | "dateCreated"> & { dateCreated?: string };
@@ -380,91 +452,260 @@ export function canCreateEntry(input: Pick<NewArtworkInput, "status" | "title" |
 }
 
 export async function addArtwork(input: NewArtworkInput): Promise<Artwork> {
-  await hydrated;
   if (!canCreateEntry(input)) throw new Error("Add a title or memo for a Spark, or fill in the piece's title, era, feeling and initial drive.");
-  if (input.parentId && !merged.some((a) => a.id === input.parentId)) throw new Error("The root for this direction no longer exists.");
-  const title = input.title.trim() || "Untitled Spark";
-  const base = slugify(title);
-  const taken = new Set(merged.map((a) => a.id));
-  let id = base;
-  for (let n = 2; taken.has(id); n++) id = `${base}-${n}`;
-  const artwork: Artwork = { ...input, title, id, dateCreated: input.dateCreated ?? todayISODate() };
-  await commit({ ...state, entries: [artwork, ...state.entries] });
-  return artwork;
+  return mutateState((latest, latestMerged) => {
+    if (input.parentId && !latestMerged.some((a) => a.id === input.parentId)) {
+      throw new Error("The root for this direction no longer exists.");
+    }
+    const title = input.title.trim() || "Untitled Spark";
+    const base = slugify(title);
+    const taken = new Set(latestMerged.map((a) => a.id));
+    let id = base;
+    for (let n = 2; taken.has(id); n++) id = `${base}-${n}`;
+    const artwork: Artwork = { ...input, title, id, dateCreated: input.dateCreated ?? todayISODate() };
+    return { next: { ...latest, entries: [artwork, ...latest.entries] }, result: artwork };
+  });
 }
 
 /** Attach the original memo to a piece that has none yet. */
 export async function attachVoiceMemo(artworkId: string, memo: VoiceMemo) {
-  await hydrated;
-  const artwork = merged.find((a) => a.id === artworkId);
-  if (!artwork) throw new Error("This piece no longer exists.");
-  await commit(withOriginalMemo(state, artwork, memo));
+  return mutateState((latest, latestMerged) => {
+    const artwork = latestMerged.find((a) => a.id === artworkId);
+    if (!artwork) throw new Error("This piece no longer exists.");
+    return { next: withOriginalMemo(latest, artwork, memo), result: undefined };
+  });
 }
 
 export async function addRevisitMemo(
   artworkId: string,
   take: { audioUrl: string; durationSeconds: number; recordedAt: string },
 ): Promise<RevisitMemo> {
-  await hydrated;
-  const revisit: RevisitMemo = {
-    id: `rv-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
-    audioUrl: take.audioUrl,
-    durationSec: take.durationSeconds,
-    recordedAt: take.recordedAt,
-    label: revisitLabel(take.recordedAt),
-  };
-  await commit(withRevisitMemo(state, artworkId, revisit));
-  return revisit;
+  return mutateState((latest, latestMerged) => {
+    if (!latestMerged.some((a) => a.id === artworkId)) {
+      throw new Error("This piece no longer exists.");
+    }
+    const revisit: RevisitMemo = {
+      id: `rv-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
+      audioUrl: take.audioUrl,
+      durationSec: take.durationSeconds,
+      recordedAt: take.recordedAt,
+      label: revisitLabel(take.recordedAt),
+    };
+    return { next: withRevisitMemo(latest, artworkId, revisit), result: revisit };
+  });
 }
 
 /** Advance/dismiss the spaced-repetition resurfacing reminder for a piece. */
 export async function snoozeResurface(artworkId: string, now = new Date()): Promise<void> {
-  await hydrated;
-  const artwork = merged.find((a) => a.id === artworkId);
-  if (!artwork) return;
-  const resurfaces = {
-    ...(state.resurfaces ?? {}),
-    [artworkId]: {
-      lastResurfacedAt: now.toISOString(),
-      resurfaceStep: nextResurfaceStep(artwork.resurfaceStep),
-    },
-  };
-  await commit({ ...state, resurfaces });
+  return mutateState((latest, latestMerged) => {
+    const artwork = latestMerged.find((a) => a.id === artworkId);
+    if (!artwork) return { next: latest, result: undefined, skipPersist: true };
+    const resurfaces = {
+      ...(latest.resurfaces ?? {}),
+      [artworkId]: {
+        lastResurfacedAt: now.toISOString(),
+        resurfaceStep: nextResurfaceStep(artwork.resurfaceStep),
+      },
+    };
+    return { next: { ...latest, resurfaces }, result: undefined };
+  });
 }
 
 /** Add a spatial voice pin to an artwork's media. */
 export async function addVoicePin(artworkId: string, pin: Omit<VoicePin, "id">): Promise<VoicePin> {
-  await hydrated;
-  const newPin: VoicePin = {
-    ...pin,
-    id: `pin-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
-  };
-  const existing = state.pins?.[artworkId] ?? [];
-  const pins = {
-    ...(state.pins ?? {}),
-    [artworkId]: [...existing, newPin],
-  };
-  await commit({ ...state, pins });
-  return newPin;
+  return mutateState((latest, latestMerged) => {
+    if (!latestMerged.some((a) => a.id === artworkId)) {
+      throw new Error("This piece no longer exists.");
+    }
+    const newPin: VoicePin = {
+      ...pin,
+      id: `pin-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+    };
+    const existing = latest.pins?.[artworkId] ?? [];
+    const pins = {
+      ...(latest.pins ?? {}),
+      [artworkId]: [...existing, newPin],
+    };
+    return { next: { ...latest, pins }, result: newPin };
+  });
 }
 
 export async function resetDemoData() {
   await hydrated;
-  await commit(EMPTY_STATE);
+  await withStorageLock(async () => {
+    try {
+      await persist(EMPTY_STATE);
+    } catch {
+      throw new StorageFullError();
+    }
+    setState(EMPTY_STATE);
+    requestPersistentStorage();
+    channel?.postMessage("changed");
+    if (backend === "idb") {
+      await reconcileOrphanedMediaLocked({ ignoreGraceWindow: true }).catch(() => {});
+    }
+  });
+}
+
+// ---------- Chunked Blob Archive Export / Import ----------
+
+const BASE64_CHUNK_BYTES = 3 * 512 * 1024; // 1.5 MB (divisible by 3 for padding-free chunks)
+
+function bytesToBase64(bytes: Uint8Array): string {
+  let binary = "";
+  const stride = 8192;
+  for (let i = 0; i < bytes.length; i += stride) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + stride));
+  }
+  return btoa(binary);
+}
+
+function replaceMediaRefsWithTokens(
+  source: StoredState,
+): { tokenized: StoredState; tokens: Map<string, string> } {
+  const tokens = new Map<string, string>();
+  let seq = 0;
+  const tok = (val: string): string => {
+    if (!isMediaRef(val)) return val;
+    const token = `__ARA_MEDIA_REF_${seq++}__`;
+    tokens.set(token, val);
+    return token;
+  };
+
+  const entries = source.entries.map((e) => {
+    let mediaPreview = e.mediaPreview;
+    if (mediaPreview.kind === "image") {
+      mediaPreview = { ...mediaPreview, src: tok(mediaPreview.src) };
+    } else if (mediaPreview.kind === "video") {
+      mediaPreview = { ...mediaPreview, src: tok(mediaPreview.src), poster: tok(mediaPreview.poster) };
+    } else {
+      mediaPreview = { ...mediaPreview, poster: tok(mediaPreview.poster) };
+    }
+    return {
+      ...e,
+      mediaPreview,
+      audioUrl: e.audioUrl ? tok(e.audioUrl) : null,
+      ...(e.revisitMemos ? { revisitMemos: e.revisitMemos.map((r) => ({ ...r, audioUrl: tok(r.audioUrl) })) } : {}),
+      ...(e.voicePins ? { voicePins: e.voicePins.map((p) => ({ ...p, audioUrl: tok(p.audioUrl) })) } : {}),
+    };
+  });
+
+  const memos: Record<string, VoiceMemo> = {};
+  for (const [id, m] of Object.entries(source.memos)) {
+    memos[id] = { ...m, audioUrl: tok(m.audioUrl) };
+  }
+
+  const revisits: Record<string, RevisitMemo[]> = {};
+  for (const [id, list] of Object.entries(source.revisits)) {
+    revisits[id] = list.map((r) => ({ ...r, audioUrl: tok(r.audioUrl) }));
+  }
+
+  let pins: Record<string, VoicePin[]> | undefined;
+  if (source.pins) {
+    pins = {};
+    for (const [id, list] of Object.entries(source.pins)) {
+      pins[id] = list.map((p) => ({ ...p, audioUrl: tok(p.audioUrl) }));
+    }
+  }
+
+  return {
+    tokenized: {
+      entries,
+      memos,
+      revisits,
+      ...(source.resurfaces ? { resurfaces: source.resurfaces } : {}),
+      ...(pins ? { pins } : {}),
+    },
+    tokens,
+  };
+}
+
+/**
+ * Assemble an Archive v1 JSON Blob using chunked Blob parts so large embedded
+ * videos/audio never force monolithic base64 string concatenation in JS heap.
+ */
+export async function serializeArchiveToBlob(
+  source: StoredState,
+  loadMedia: (hash: string) => Promise<{ blob: Blob; mimeType: string } | undefined> = idbGetMedia,
+): Promise<Blob> {
+  const { tokenized, tokens } = replaceMediaRefsWithTokens(source);
+  const skeletonJson = JSON.stringify(buildArchive(tokenized));
+
+  if (tokens.size === 0) {
+    return new Blob([skeletonJson], { type: "application/json" });
+  }
+
+  const parts: BlobPart[] = [];
+  const tokenRegex = /"__ARA_MEDIA_REF_\d+__"/g;
+  let cursor = 0;
+  let match: RegExpExecArray | null;
+
+  while ((match = tokenRegex.exec(skeletonJson)) !== null) {
+    if (match.index > cursor) {
+      parts.push(skeletonJson.slice(cursor, match.index));
+    }
+    const tokenKey = match[0].slice(1, -1);
+    const ref = tokens.get(tokenKey);
+    const record = ref ? await loadMedia(mediaHashFromRef(ref)) : undefined;
+
+    if (record) {
+      const safeMime = (record.mimeType || record.blob.type || "application/octet-stream").replace(/["\\\r\n]/g, "");
+      parts.push(`"data:${safeMime};base64,`);
+      const blob = normalizeToPlainBlob(record.blob, safeMime);
+      for (let offset = 0; offset < blob.size; offset += BASE64_CHUNK_BYTES) {
+        const slice = blob.slice(offset, Math.min(blob.size, offset + BASE64_CHUNK_BYTES));
+        const bytes = new Uint8Array(await slice.arrayBuffer());
+        parts.push(new Blob([bytesToBase64(bytes)], { type: "text/plain" }));
+      }
+      parts.push('"');
+    } else {
+      parts.push(JSON.stringify(ref ?? ""));
+    }
+    cursor = match.index + match[0].length;
+  }
+
+  if (cursor < skeletonJson.length) {
+    parts.push(skeletonJson.slice(cursor));
+  }
+
+  return new Blob(parts, { type: "application/json" });
+}
+
+/** Export everything added in this browser as a chunked JSON Blob. */
+export async function exportArchiveBlob(): Promise<Blob> {
+  await hydrated;
+  const current = await withStorageLock(async () =>
+    backend === "idb" ? ((await readStored()) ?? EMPTY_STATE) : (readLegacy() ?? state),
+  );
+  return serializeArchiveToBlob(current);
 }
 
 /** JSON text of everything added in this browser. */
 export async function exportArchive(): Promise<string> {
-  await hydrated;
-  return JSON.stringify(buildArchive(state));
+  const blob = await exportArchiveBlob();
+  return blob.text();
 }
 
 export async function importArchive(text: string): Promise<ImportSummary> {
   await hydrated;
-  const incoming = parseArchive(text);
-  const { state: next, added } = mergeImported(state, incoming);
-  if (added.entries || added.memos || added.revisits) await commit(next);
-  return added;
+  const parsed = parseArchive(text);
+  return withStorageLock(async () => {
+    const latest = backend === "idb" ? ((await readStored()) ?? EMPTY_STATE) : (readLegacy() ?? state);
+    const incoming =
+      backend === "idb" && isIndexedDBAvailable() ? (await externalizeStateDataUrls(parsed)).state : parsed;
+    const { state: next, added } = mergeImported(latest, incoming);
+    if (added.entries || added.memos || added.revisits || added.pins) {
+      try {
+        await persist(next);
+      } catch {
+        throw new StorageFullError();
+      }
+      setState(next);
+      requestPersistentStorage();
+      channel?.postMessage("changed");
+    }
+    return added;
+  });
 }
 
 // ---------- hooks used by pages ----------

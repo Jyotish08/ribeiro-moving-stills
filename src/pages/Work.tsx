@@ -27,7 +27,7 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import {
-  exportArchive,
+  exportArchiveBlob,
   importArchive,
   resetDemoData,
   snoozeResurface,
@@ -45,6 +45,7 @@ import {
   type FilterDimension,
 } from "@/data/filters";
 import { cn } from "@/lib/utils";
+import { downloadJsonFile } from "@/lib/media";
 
 const DIMENSIONS: FilterDimension[] = ["medium", "era", "emotion"];
 
@@ -81,13 +82,8 @@ const Work = () => {
   const handleExport = async () => {
     setBusy(true);
     try {
-      const text = await exportArchive();
-      const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `voice-time-capsule-${todayISODate()}.json`;
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      const blob = await exportArchiveBlob();
+      downloadJsonFile(`voice-time-capsule-${todayISODate()}.json`, blob);
       toast.success("Archive exported", { description: "Keep the file somewhere safe. Import it on any device to restore." });
     } catch (e) {
       toast.error("Export failed", { description: (e as Error).message });

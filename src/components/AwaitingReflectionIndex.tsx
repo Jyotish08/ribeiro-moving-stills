@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { formatArtworkDate, getCoverImage, type Artwork } from "@/data/artworks";
+import { useResolvedMediaUrl } from "@/lib/media";
 
 interface AwaitingReflectionIndexProps {
   items: Artwork[];
@@ -98,6 +99,7 @@ export function AwaitingReflectionIndex({ items }: AwaitingReflectionIndexProps)
   };
 
   const activeItem = items.find((item) => item.id === hoveredId) ?? null;
+  const activeCoverUrl = useResolvedMediaUrl(activeItem ? getCoverImage(activeItem) : null);
 
   return (
     <section
@@ -214,9 +216,9 @@ export function AwaitingReflectionIndex({ items }: AwaitingReflectionIndexProps)
           {activeItem && (
             <div key={activeItem.id} className="space-y-3 animate-fade-in">
               <div className="w-full aspect-[16/10] overflow-hidden border border-neutral-200 dark:border-neutral-800 bg-neutral-100 dark:bg-neutral-900">
-                {getCoverImage(activeItem) ? (
+                {activeCoverUrl ? (
                   <img
-                    src={getCoverImage(activeItem)}
+                    src={activeCoverUrl}
                     alt=""
                     className="w-full h-full object-cover"
                   />
