@@ -52,7 +52,7 @@ const DIMENSIONS: FilterDimension[] = ["medium", "era", "emotion"];
 const pill = (active: boolean) =>
   cn(
     "min-h-[44px] shrink-0 text-[10px] md:text-xs uppercase tracking-widest px-3.5 py-2 border transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-    active ? "bg-accent text-accent-foreground border-accent" : "border-separator text-muted-foreground hover:text-foreground hover:border-foreground/40",
+    active ? "bg-foreground text-background border-foreground" : "border-separator text-muted-foreground hover:text-foreground hover:border-foreground/40",
   );
 
 const utilCls =
@@ -150,8 +150,9 @@ const Work = () => {
           </p>
           <button
             type="button"
+            data-cursor="action"
             onClick={() => setNewOpen(true)}
-            className="self-start md:self-auto inline-flex items-center gap-2 bg-accent text-accent-foreground px-5 py-3 text-xs uppercase tracking-widest transition-transform duration-300 hover:scale-[1.02] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+            className="self-start md:self-auto inline-flex items-center gap-2 bg-accent text-accent-foreground px-5 py-3 text-xs uppercase tracking-widest transition-colors duration-200 hover:bg-[#8F82FF] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
           >
             <Plus size={14} aria-hidden /> New entry
           </button>

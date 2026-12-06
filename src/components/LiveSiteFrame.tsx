@@ -36,7 +36,7 @@ export function LiveSiteFrame({ url, title, fallback }: LiveSiteFrameProps) {
       aria-pressed={view === v}
       className={cn(
         "text-[10px] md:text-xs uppercase tracking-widest px-2.5 py-1 border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-        view === v ? "bg-accent text-accent-foreground border-accent" : "border-separator text-muted-foreground hover:text-foreground",
+        view === v ? "bg-foreground text-background border-foreground" : "border-separator text-muted-foreground hover:text-foreground",
       )}
     >
       {label}

@@ -97,7 +97,7 @@ export function Header({ revealMode = false }: HeaderProps) {
       {/* Monumental Hero Band (compact baseline, GPU-composited collapse on scroll) */}
       <div
         ref={heroBandRef}
-        className="w-full bg-white text-black dark:bg-black dark:text-white border-b border-neutral-200 dark:border-neutral-800 overflow-hidden"
+        className="w-full bg-background text-foreground border-b border-separator overflow-hidden"
       >
         <div className="container-wide pt-3 pb-1 md:pt-4 md:pb-1 flex items-center justify-center">
           <button
@@ -113,7 +113,7 @@ export function Header({ revealMode = false }: HeaderProps) {
       </div>
 
       {/* Theme-Aware Sticky Navbar */}
-      <header className="sticky top-0 z-50 w-full bg-white text-black dark:bg-black dark:text-white border-b border-neutral-200 dark:border-neutral-800">
+      <header className="sticky top-0 z-50 w-full bg-background text-foreground border-b border-separator">
         <div className="container-wide relative">
           <div className="flex items-center justify-between h-16 md:h-20">
             {/* Compact Docked Brand Mark (continuous scroll-scrubbed handoff) */}
@@ -125,7 +125,7 @@ export function Header({ revealMode = false }: HeaderProps) {
               className="inline-flex items-center gap-2 font-display text-lg font-bold tracking-tight will-change-transform hover:opacity-70"
             >
               <span>ARA</span>
-              <span className="text-[10px] font-sans uppercase tracking-widest text-neutral-500 dark:text-neutral-400 border border-neutral-200 dark:border-neutral-800 px-1.5 py-0.5">
+              <span className="text-[10px] font-sans uppercase tracking-widest text-muted-foreground border border-separator px-1.5 py-0.5">
                 RESEAR
               </span>
             </Link>
@@ -138,8 +138,8 @@ export function Header({ revealMode = false }: HeaderProps) {
                   to={item.path}
                   className={`text-xs font-sans tracking-widest uppercase transition-all duration-300 hover:tracking-[0.2em] ${
                     location.pathname === item.path
-                      ? "text-black dark:text-white"
-                      : "text-neutral-600 dark:text-neutral-400 hover:text-black dark:hover:text-white"
+                      ? "text-foreground"
+                      : "text-muted-foreground hover:text-foreground"
                   }`}
                 >
                   {item.label}
@@ -149,6 +149,9 @@ export function Header({ revealMode = false }: HeaderProps) {
 
             {/* Right - Theme Toggle & Actions */}
             <div className="hidden md:flex items-center gap-3">
+              <Button asChild variant="ghost" size="sm" className="text-xs text-muted-foreground hover:text-foreground">
+                <Link to="/logs">Logs</Link>
+              </Button>
               <Button asChild variant="ghost" size="sm" className="text-xs">
                 <Link to="/capture"><Mic aria-hidden /> Quick Spark</Link>
               </Button>
@@ -157,13 +160,13 @@ export function Header({ revealMode = false }: HeaderProps) {
                 variant="ghost"
                 size="sm"
                 onClick={() => setAuthOpen(true)}
-                className="text-xs text-neutral-600 dark:text-neutral-400 hover:text-black dark:hover:text-white inline-flex items-center gap-2"
+                className="text-xs text-muted-foreground hover:text-foreground inline-flex items-center gap-2"
               >
               {!isCloudMirrorConfigured ? (
-                <>
-                  <span className="w-2 h-2 rounded-full bg-emerald-500" aria-hidden />
+                <span className="inline-flex items-center gap-1.5 border border-separator px-2 py-0.5">
+                  <span className="w-1.5 h-1.5 rounded-full bg-foreground" aria-hidden />
                   <span>Local-First Mode</span>
-                </>
+                </span>
               ) : (
                 <>
                   <Globe size={13} aria-hidden />
@@ -185,6 +188,9 @@ export function Header({ revealMode = false }: HeaderProps) {
 
           {/* Mobile Menu Button */}
           <div className="md:hidden flex items-center gap-2">
+            <Button asChild variant="ghost" size="sm" className="text-xs px-2 text-muted-foreground hover:text-foreground">
+              <Link to="/logs" onClick={() => setIsMenuOpen(false)}>Logs</Link>
+            </Button>
             <Button asChild variant="ghost" size="sm" className="text-xs px-2">
               <Link to="/capture" onClick={() => setIsMenuOpen(false)}><Mic aria-hidden /> Quick Spark</Link>
             </Button>
@@ -211,14 +217,14 @@ export function Header({ revealMode = false }: HeaderProps) {
 
       {/* Mobile Navigation */}
       {isMenuOpen && (
-        <div className="md:hidden fixed inset-0 top-16 bg-white dark:bg-black z-40 animate-fade-in">
+        <div className="md:hidden fixed inset-0 top-16 bg-background z-40 animate-fade-in">
           <nav className="container-wide py-12 flex flex-col gap-8">
             {navItems.map((item, index) => (
               <Link
                 key={item.path}
                 to={item.path}
                 onClick={() => setIsMenuOpen(false)}
-                className="text-4xl font-display text-black dark:text-white animate-fade-in-up"
+                className="text-4xl font-display text-foreground animate-fade-in-up"
                 style={{ animationDelay: `${index * 0.1}s` }}
               >
                 {item.label}
@@ -230,13 +236,13 @@ export function Header({ revealMode = false }: HeaderProps) {
                 setIsMenuOpen(false);
                 setAuthOpen(true);
               }}
-              className="text-left text-xs uppercase tracking-widest text-neutral-500 dark:text-neutral-400 hover:text-black dark:hover:text-white pt-4 inline-flex items-center gap-2"
+              className="text-left text-xs uppercase tracking-widest text-muted-foreground hover:text-foreground pt-4 inline-flex items-center gap-2"
             >
               {!isCloudMirrorConfigured ? (
-                <>
-                  <span className="w-2 h-2 rounded-full bg-emerald-500" aria-hidden />
+                <span className="inline-flex items-center gap-1.5 border border-separator px-2 py-0.5">
+                  <span className="w-1.5 h-1.5 rounded-full bg-foreground" aria-hidden />
                   <span>Local-First Mode</span>
-                </>
+                </span>
               ) : user ? (
                 "Showcase account"
               ) : (

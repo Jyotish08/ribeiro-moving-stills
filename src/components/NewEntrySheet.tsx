@@ -25,7 +25,7 @@ interface NewEntrySheetProps {
 }
 
 const fieldCls =
-  "w-full bg-transparent border-b border-separator py-2 text-base text-foreground placeholder:text-muted-foreground/60 focus:outline-none focus:border-accent transition-colors";
+  "w-full bg-transparent border-b border-separator py-2 text-base text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-accent transition-colors";
 
 export function NewEntrySheet({ open, onOpenChange, onCreated, initialStatus = "piece", parent }: NewEntrySheetProps) {
   const [domain, setDomain] = useState<ArtifactDomain>(initialStatus === "spark" ? "SPARK" : "CODE_BUILD");
@@ -215,7 +215,7 @@ export function NewEntrySheet({ open, onOpenChange, onCreated, initialStatus = "
                       className={cn(
                         "text-left p-2.5 border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                         active
-                          ? "bg-accent text-accent-foreground border-accent"
+                          ? "bg-foreground text-background border-foreground"
                           : "border-separator text-muted-foreground hover:text-foreground hover:border-foreground/40",
                       )}
                     >
@@ -319,7 +319,7 @@ export function NewEntrySheet({ open, onOpenChange, onCreated, initialStatus = "
                     className={cn(
                       "text-xs uppercase tracking-widest px-3 py-2 border transition-colors",
                       surface === "specimen"
-                        ? "bg-accent text-accent-foreground border-accent"
+                        ? "bg-foreground text-background border-foreground"
                         : "border-separator text-muted-foreground hover:text-foreground",
                     )}
                   >
@@ -394,8 +394,9 @@ export function NewEntrySheet({ open, onOpenChange, onCreated, initialStatus = "
           <div className="sticky bottom-0 -mx-6 md:-mx-10 px-6 md:px-10 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] bg-background border-t border-separator">
             <Button
               type="submit"
+              variant="primary"
               disabled={!canSubmit}
-              className="w-full min-h-[44px] rounded-none bg-accent text-accent-foreground text-xs uppercase tracking-widest py-3.5"
+              className="w-full min-h-[44px] rounded-none text-xs uppercase tracking-widest py-3.5"
             >
               {saving ? "Locking…" : "LOCK & ARCHIVE ARTIFACT"}
             </Button>

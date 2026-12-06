@@ -20,7 +20,7 @@ import {
 import { cn } from "@/lib/utils";
 
 const fieldCls =
-  "w-full bg-transparent border-b border-separator py-2 text-base text-foreground placeholder:text-muted-foreground/60 focus:outline-none focus:border-accent transition-colors";
+  "w-full bg-transparent border-b border-separator py-2 text-base text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-accent transition-colors";
 
 export default function Rooms() {
   const rooms = useRooms();
@@ -121,7 +121,7 @@ export default function Rooms() {
                 className={cn(
                   "inline-flex items-center gap-1.5 text-xs uppercase tracking-widest px-3 py-1.5 border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                   blindMode
-                    ? "bg-accent text-accent-foreground border-accent"
+                    ? "bg-foreground text-background border-foreground"
                     : "border-separator text-muted-foreground hover:text-foreground",
                 )}
               >

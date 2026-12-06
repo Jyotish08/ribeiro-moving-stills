@@ -9,7 +9,7 @@ import { exportArchiveBlob, todayISODate } from "@/data/artworkStore";
 import { downloadJsonFile } from "@/lib/media";
 
 const fieldCls =
-  "w-full bg-transparent border-b border-separator py-2 text-base text-foreground placeholder:text-muted-foreground/60 focus:outline-none focus:border-accent transition-colors";
+  "w-full bg-transparent border-b border-separator py-2 text-base text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-accent transition-colors";
 
 export function AuthDialog() {
   const { user, authOpen, setAuthOpen, signOut } = useAuth();

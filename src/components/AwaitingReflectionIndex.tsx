@@ -103,14 +103,14 @@ export function AwaitingReflectionIndex({ items }: AwaitingReflectionIndexProps)
 
   return (
     <section
-      className="container-wide py-12 border-b border-neutral-200 dark:border-neutral-800"
+      className="container-wide py-12 border-b border-separator"
       aria-label="Unvisited Moments Queue"
     >
       <div className="mb-8">
-        <p className="font-mono text-[10px] uppercase tracking-widest text-neutral-500 dark:text-neutral-400">
+        <p className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground">
           Zone B · Unvisited Moments Queue
         </p>
-        <h2 className="font-display text-xl md:text-2xl font-bold tracking-tight mt-1 text-black dark:text-white">
+        <h2 className="font-display text-xl md:text-2xl font-bold tracking-tight mt-1 text-foreground">
           Artifacts Awaiting Reflection
         </h2>
       </div>
@@ -118,7 +118,7 @@ export function AwaitingReflectionIndex({ items }: AwaitingReflectionIndexProps)
       {/* Full-Width Editorial Index List */}
       <div
         onMouseLeave={handleListLeave}
-        className="w-full border-t border-neutral-200 dark:border-neutral-800"
+        className="w-full border-t border-separator"
       >
         {items.map((item, idx) => {
           const indexStr = String(idx + 1).padStart(2, "0");
@@ -130,12 +130,12 @@ export function AwaitingReflectionIndex({ items }: AwaitingReflectionIndexProps)
             <div
               key={item.id}
               onMouseEnter={() => handleRowEnter(item.id)}
-              className={`border-b transition-opacity duration-300 ${
+              className={`border-b border-l-2 transition-opacity duration-300 ${
                 isHovered
-                  ? "border-black dark:border-white opacity-100"
+                  ? "border-b-foreground border-l-accent opacity-100"
                   : isDimmed
-                    ? "border-neutral-200 dark:border-neutral-800 opacity-45"
-                    : "border-neutral-200 dark:border-neutral-800 opacity-100"
+                    ? "border-b-separator border-l-transparent opacity-35"
+                    : "border-b-separator border-l-transparent opacity-100"
               }`}
             >
               <button
@@ -146,11 +146,11 @@ export function AwaitingReflectionIndex({ items }: AwaitingReflectionIndexProps)
               >
                 {/* Left: Monospace index + Large Neo-Grotesque uppercase title */}
                 <div className="flex items-baseline gap-4 md:gap-8 min-w-0">
-                  <span className="font-mono text-xs tracking-widest text-neutral-500 dark:text-neutral-400 shrink-0">
+                  <span className="font-mono text-xs tracking-widest text-muted-foreground shrink-0">
                     {indexStr}
                   </span>
                   <h3
-                    className={`font-display text-2xl sm:text-4xl md:text-5xl font-bold uppercase tracking-tight text-black dark:text-white truncate transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                    className={`font-display text-2xl sm:text-4xl md:text-5xl font-bold uppercase tracking-tight text-foreground truncate transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
                       isHovered ? "translate-x-2" : "translate-x-0"
                     }`}
                   >
@@ -160,12 +160,12 @@ export function AwaitingReflectionIndex({ items }: AwaitingReflectionIndexProps)
 
                 {/* Right: Monospace era & date + subtle arrow */}
                 <div className="flex items-center justify-between md:justify-end gap-4 pl-8 md:pl-0 shrink-0">
-                  <span className="font-mono text-[11px] uppercase tracking-widest text-neutral-500 dark:text-neutral-400">
+                  <span className="font-mono text-[11px] uppercase tracking-widest text-muted-foreground">
                     {item.eraLabel} · {formatArtworkDate(item.dateCreated)}
                   </span>
                   <span
                     aria-hidden="true"
-                    className={`font-mono text-sm text-black dark:text-white transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                    className={`font-mono text-sm text-foreground transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
                       isHovered ? "translate-x-1" : "translate-x-0"
                     }`}
                   >
@@ -182,17 +182,17 @@ export function AwaitingReflectionIndex({ items }: AwaitingReflectionIndexProps)
                 <div className="overflow-hidden">
                   <div className="pb-6 pl-8 pr-2 space-y-4">
                     {item.initialDriveNote && (
-                      <p className="font-serif italic text-sm leading-relaxed text-neutral-700 dark:text-neutral-300">
+                      <p className="font-serif italic text-sm leading-relaxed text-foreground/80">
                         “{item.initialDriveNote}”
                       </p>
                     )}
                     <Link
                       to={`/work/${item.id}`}
-                      className="group relative overflow-hidden inline-flex items-center gap-2 rounded-none border border-black dark:border-white px-4 py-2.5 font-sans text-xs font-medium uppercase tracking-widest text-black dark:text-white transition-colors duration-300 hover:text-white dark:hover:text-black focus-visible:text-white dark:focus-visible:text-black"
+                      className="group relative overflow-hidden inline-flex items-center gap-2 rounded-none border border-foreground px-4 py-2.5 font-sans text-xs font-medium uppercase tracking-widest text-foreground transition-colors duration-300 hover:text-background focus-visible:text-background"
                     >
                       <span
                         aria-hidden="true"
-                        className="pointer-events-none absolute inset-0 z-0 origin-left scale-x-0 bg-black dark:bg-white transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-x-100 group-focus-visible:scale-x-100"
+                        className="pointer-events-none absolute inset-0 z-0 origin-left scale-x-0 bg-foreground transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-x-100 group-focus-visible:scale-x-100"
                       />
                       <span className="relative z-10">OPEN &amp; RECORD REFLECTION →</span>
                     </Link>
@@ -209,33 +209,32 @@ export function AwaitingReflectionIndex({ items }: AwaitingReflectionIndexProps)
         <div
           ref={previewRef}
           aria-hidden="true"
-          className={`pointer-events-none fixed top-0 left-0 z-40 w-[330px] rounded-none border border-black dark:border-white bg-white text-black dark:bg-black dark:text-white p-4 will-change-transform transition-opacity duration-200 ${
+          className={`pointer-events-none fixed top-0 left-0 z-40 w-[330px] rounded-none border border-separator bg-card text-foreground p-4 will-change-transform transition-opacity duration-200 ${
             activeItem ? "opacity-100" : "opacity-0"
           }`}
         >
           {activeItem && (
             <div key={activeItem.id} className="space-y-3 animate-fade-in">
-              <div className="w-full aspect-[16/10] overflow-hidden border border-neutral-200 dark:border-neutral-800 bg-neutral-100 dark:bg-neutral-900">
+              <div className="ara-media-frame w-full aspect-[16/10]" data-cursor="preview">
                 {activeCoverUrl ? (
-                  <img
                     src={activeCoverUrl}
                     alt=""
                     className="w-full h-full object-cover"
                   />
                 ) : (
-                  <div className="w-full h-full flex items-center justify-center font-mono text-[10px] uppercase tracking-widest text-neutral-400">
+                  <div className="w-full h-full flex items-center justify-center font-mono text-[10px] uppercase tracking-widest text-muted-foreground">
                     {activeItem.eraLabel}
                   </div>
                 )}
               </div>
 
               {activeItem.initialDriveNote && (
-                <p className="font-serif italic text-sm leading-relaxed text-neutral-800 dark:text-neutral-200 line-clamp-3">
+                <p className="font-serif italic text-sm leading-relaxed text-foreground line-clamp-3">
                   “{activeItem.initialDriveNote}”
                 </p>
               )}
 
-              <p className="font-mono text-[10px] uppercase tracking-widest text-neutral-500 dark:text-neutral-400 pt-1 border-t border-neutral-200 dark:border-neutral-800">
+              <p className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground pt-1 border-t border-separator">
                 CLICK TO OPEN &amp; RECORD REFLECTION →
               </p>
             </div>

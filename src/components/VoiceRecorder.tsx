@@ -261,7 +261,7 @@ export function VoiceRecorder({ onConfirm, onCancel, confirmLabel = "Use this ta
                       className={cn(
                         "text-[10px] uppercase tracking-widest px-2.5 py-1 border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                         active
-                          ? "bg-accent text-accent-foreground border-accent"
+                          ? "bg-foreground text-background border-foreground"
                           : "border-separator text-muted-foreground hover:text-foreground",
                       )}
                     >
@@ -311,7 +311,13 @@ export function VoiceRecorder({ onConfirm, onCancel, confirmLabel = "Use this ta
           type="button"
           disabled={state === "requesting"}
           aria-label={recording ? "Stop recording" : "Hold or Tap to Speak"}
-          className="w-40 h-40 sm:w-48 sm:h-48 shrink-0 rounded-full bg-accent text-accent-foreground [&_svg]:size-12 touch-none select-none"
+          data-cursor="action"
+          className={cn(
+            "w-40 h-40 sm:w-48 sm:h-48 shrink-0 rounded-full [&_svg]:size-12 touch-none select-none transition-colors",
+            recording
+              ? "bg-accent text-accent-foreground border-accent ring-4 ring-accent/30"
+              : "bg-card border-2 border-accent text-foreground hover:bg-accent hover:text-accent-foreground",
+          )}
           onPointerDown={(e) => {
             if (e.button !== 0) return;
             e.currentTarget.setPointerCapture(e.pointerId);
@@ -356,7 +362,7 @@ export function VoiceRecorder({ onConfirm, onCancel, confirmLabel = "Use this ta
           {recording ? (
             <>
               <p className="flex items-center gap-2 font-display text-lg">
-                <span className="w-2 h-2 rounded-full bg-destructive animate-pulse" aria-hidden />
+                <span className="w-2 h-2 rounded-full bg-accent animate-pulse" aria-hidden />
                 Recording
                 <span className="tabular-nums text-muted-foreground">{formatDuration(elapsed)}</span>
               </p>

@@ -29,8 +29,8 @@ export function ArtifactSpecimenCard({ artwork, className }: ArtifactSpecimenCar
             {meta.badge}
           </span>
           {hasVoice && (
-            <p className="font-mono text-[10px] uppercase tracking-widest text-emerald-500 flex items-center gap-1.5 pt-1">
-              <span aria-hidden>●</span> VOICE LOCKED
+            <p className="font-mono text-[10px] uppercase tracking-widest text-foreground flex items-center gap-1.5 pt-1">
+              <span className="text-accent" aria-hidden>●</span> VOICE LOCKED
             </p>
           )}
         </div>

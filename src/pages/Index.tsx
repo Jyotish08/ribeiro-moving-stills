@@ -29,7 +29,7 @@ const GRID_FILTERS: { id: GridFilter; label: string }[] = [
   { id: "SPARK", label: "Sparks" },
 ];
 
-const HERO_LINES = ["EVERY", "DEVOTION", "IS ART."];
+const HERO_LINES = ["What you made, what you felt—", "somewhere it actually belongs."];
 
 const Index = () => {
   const artworks = useArtworks();
@@ -128,7 +128,7 @@ const Index = () => {
           <p className="font-mono text-[11px] uppercase tracking-widest text-muted-foreground">
             ARA // Personal Archive & Creative Mirror
           </p>
-          <h1 className="font-display text-4xl sm:text-6xl md:text-7xl font-bold tracking-tight text-foreground leading-[0.95]">
+          <h1 className="font-display text-3xl sm:text-5xl md:text-6xl font-bold tracking-tight text-foreground leading-[1.02]">
             {HERO_LINES.map((line, idx) => (
               <span key={line} className="block overflow-hidden">
                 <span
@@ -165,24 +165,19 @@ const Index = () => {
           <div className="pt-2 flex flex-wrap items-center gap-3">
             <button
               type="button"
+              data-cursor="action"
               onClick={() => setNewOpen(true)}
-              className="group relative overflow-hidden inline-flex items-center gap-2 rounded-none border border-black dark:border-white px-5 py-2.5 text-xs uppercase tracking-widest text-black dark:text-white transition-colors duration-300 hover:text-white dark:hover:text-black focus-visible:text-white dark:focus-visible:text-black"
+              className="inline-flex items-center gap-2 rounded-none border border-accent bg-accent px-5 py-2.5 text-xs uppercase tracking-widest text-accent-foreground transition-colors duration-200 hover:bg-[#8F82FF] hover:border-[#8F82FF]"
             >
-              <span
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-0 z-0 origin-left scale-x-0 bg-black dark:bg-white transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-x-100 group-focus-visible:scale-x-100"
-              />
-              <span className="relative z-10 inline-flex items-center gap-2">
-                <Plus size={14} aria-hidden /> Archive an Artifact
-              </span>
+              <Plus size={14} aria-hidden /> Archive an Artifact
             </button>
             <Link
               to="/work"
-              className="group relative overflow-hidden inline-flex items-center gap-2 rounded-none border border-black dark:border-white px-5 py-2.5 text-xs uppercase tracking-widest text-black dark:text-white transition-colors duration-300 hover:text-white dark:hover:text-black focus-visible:text-white dark:focus-visible:text-black"
+              className="group relative overflow-hidden inline-flex items-center gap-2 rounded-none border border-foreground px-5 py-2.5 text-xs uppercase tracking-widest text-foreground transition-colors duration-300 hover:text-background focus-visible:text-background"
             >
               <span
                 aria-hidden="true"
-                className="pointer-events-none absolute inset-0 z-0 origin-left scale-x-0 bg-black dark:bg-white transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-x-100 group-focus-visible:scale-x-100"
+                className="pointer-events-none absolute inset-0 z-0 origin-left scale-x-0 bg-foreground transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-x-100 group-focus-visible:scale-x-100"
               />
               <span className="relative z-10 inline-flex items-center gap-2">
                 Open Full Archive
@@ -219,11 +214,8 @@ const Index = () => {
             {/* THEN: Original Voice Capsule */}
             <div className="border border-separator bg-card p-6 space-y-4">
               <div className="flex items-center justify-between">
-                <span
-                  className="font-mono text-[10px] uppercase tracking-widest px-2 py-0.5 text-white"
-                  style={{ backgroundColor: "var(--accent-capsule)" }}
-                >
-                  THEN · Original Voice Capsule
+                <span className="font-mono text-[10px] uppercase tracking-widest px-2 py-0.5 border border-separator bg-background text-foreground">
+                  [•] THEN · Original Voice Capsule
                 </span>
                 <span className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground">
                   {formatArtworkDate(spotlight.dateCreated)}
@@ -248,11 +240,8 @@ const Index = () => {
             {/* NOW: Latest Revisit Reflection */}
             <div className="border border-separator bg-card p-6 space-y-4">
               <div className="flex items-center justify-between">
-                <span
-                  className="font-mono text-[10px] uppercase tracking-widest px-2 py-0.5 text-white"
-                  style={{ backgroundColor: "var(--accent-drift)" }}
-                >
-                  NOW · Revisit Reflection
+                <span className="font-mono text-[10px] uppercase tracking-widest px-2 py-0.5 border border-separator bg-background text-muted-foreground">
+                  ↝ NOW · Revisit Reflection
                 </span>
                 <span className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground">
                   {latestRevisit ? formatArtworkDate(latestRevisit.recordedAt) : "Awaiting revisit"}

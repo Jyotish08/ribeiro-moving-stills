@@ -33,7 +33,7 @@ export function ArchivalAudioPlayer({
   const resolvedSrc = useResolvedMediaUrl(src);
 
   const isOriginal = variant === "original";
-  const accentColor = isOriginal ? "var(--accent-capsule)" : "var(--accent-drift)";
+  const accentColor = "hsl(var(--accent))";
 
   useEffect(() => {
     const el = audioRef.current;
@@ -86,10 +86,12 @@ export function ArchivalAudioPlayer({
 
       <div className="flex items-center justify-between gap-2">
         <span
-          className="font-mono text-[10px] uppercase tracking-widest px-2 py-0.5 text-white"
-          style={{ backgroundColor: accentColor }}
+          className={cn(
+            "font-mono text-[10px] uppercase tracking-widest px-2 py-0.5 border border-separator bg-card",
+            isOriginal ? "text-foreground" : "text-muted-foreground",
+          )}
         >
-          {isOriginal ? "🔒 LOCKED ORIGINAL CAPSULE" : "↺ REVISIT REFLECTION"}
+          {isOriginal ? "[•] LOCKED ORIGINAL CAPSULE" : "↝ REVISIT REFLECTION"}
         </span>
         <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
           {formatClock(currentTime)} / {formatClock(total)}

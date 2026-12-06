@@ -25,7 +25,7 @@ export function ProjectListItem({ artwork }: ProjectListItemProps) {
   return (
     <Link
       to={`/work/${id}`}
-      className={`group block border-b border-separator transition-colors duration-300 ${isHovered ? "bg-accent" : ""}`}
+      className={`group block border-b border-separator border-l-2 transition-colors duration-300 ${isHovered ? "bg-card border-l-accent" : "border-l-transparent"}`}
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
       onFocus={() => setIsHovered(true)}
@@ -35,11 +35,7 @@ export function ProjectListItem({ artwork }: ProjectListItemProps) {
         <div className="flex items-center justify-between gap-4 md:gap-8">
           {/* Title, era/date, initial drive */}
           <div className="flex-1 min-w-0">
-            <h3
-              className={`text-lg md:text-xl lg:text-2xl font-sans uppercase tracking-wide transition-colors duration-300 ${
-                isHovered ? "text-accent-foreground" : "text-foreground"
-              }`}
-            >
+            <h3 className="text-lg md:text-xl lg:text-2xl font-sans uppercase tracking-wide transition-colors duration-300 text-foreground">
               {title}
             </h3>
             <p className={`mt-1.5 text-[10px] md:text-xs uppercase tracking-widest transition-colors duration-300 ${tone}`}>
@@ -47,7 +43,7 @@ export function ProjectListItem({ artwork }: ProjectListItemProps) {
             </p>
             <p
               className={`hidden md:block mt-3 max-w-xl text-sm italic truncate transition-colors duration-300 ${
-                isHovered ? "text-accent-foreground/80" : "text-foreground/60"
+                isHovered ? "text-foreground/80" : "text-muted-foreground"
               }`}
             >
               “{initialDriveNote}”
@@ -73,6 +69,7 @@ export function ProjectListItem({ artwork }: ProjectListItemProps) {
 
           {/* Hover preview */}
           <div
+            data-cursor="preview"
             className={`hidden md:block fixed right-8 lg:right-32 top-1/2 -translate-y-1/2 w-64 lg:w-80 aspect-[3/4] pointer-events-none z-40 transition-all duration-300 ${
               isHovered ? "opacity-100 translate-x-0" : "opacity-0 translate-x-4"
             }`}

@@ -122,7 +122,7 @@ export default function Capture() {
             <input id="spark-title" className={fieldClass} placeholder="Spark — right now" value={title} onChange={(e) => setTitle(e.target.value)} />
           </div>
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-          <Button type="submit" size="lg" className="w-full h-14 bg-accent text-accent-foreground text-base" disabled={!ready || recordingBusy || mediaBusy || saving || invalidLink}>
+          <Button type="submit" variant="primary" size="lg" className="w-full h-14 text-base" disabled={!ready || recordingBusy || mediaBusy || saving || invalidLink}>
             <Check aria-hidden /> {saving ? "Saving…" : "Save Spark"}
           </Button>
         </form>

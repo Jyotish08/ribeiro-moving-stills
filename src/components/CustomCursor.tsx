@@ -1,16 +1,32 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { useLocation } from "react-router-dom";
 
-const INTERACTIVE_SELECTOR = 'button, a, [role="button"], input';
+const INTERACTIVE_SELECTOR = 'button, a, [role="button"], input, textarea, select, [data-cursor]';
 
 export function CustomCursor() {
+  const { pathname } = useLocation();
+  const isLogsRoute = pathname.startsWith("/logs");
   const cursorRef = useRef<HTMLDivElement>(null);
+  const dotRef = useRef<HTMLSpanElement>(null);
+  const [isFine, setIsFine] = useState(() =>
+    typeof window !== "undefined" ? window.matchMedia("(pointer: fine)").matches : false,
+  );
 
   useEffect(() => {
     if (typeof window === "undefined") return;
     const finePointer = window.matchMedia("(pointer: fine)");
-    if (!finePointer.matches) return;
+    setIsFine(finePointer.matches);
+    const onChange = (e: MediaQueryListEvent) => setIsFine(e.matches);
+    finePointer.addEventListener("change", onChange);
+    return () => finePointer.removeEventListener("change", onChange);
+  }, []);
+
+  useEffect(() => {
+    if (!isFine || isLogsRoute) return;
 
     const el = cursorRef.current;
+    const dot = dotRef.current;
     if (!el) return;
 
     let targetX = -100;
@@ -49,6 +65,38 @@ export function CustomCursor() {
       }
     };
 
+    const updateMode = (target: HTMLElement | null) => {
+      const previewEl = target?.closest('[data-cursor="preview"]');
+      const actionEl = target?.closest('[data-cursor="action"], .bg-accent');
+      const interactiveEl = target?.closest(INTERACTIVE_SELECTOR);
+
+      if (actionEl) {
+        el.style.mixBlendMode = "normal";
+        el.style.backgroundColor = "transparent";
+        el.style.boxShadow = "inset 0 0 0 1px #EDEEF0";
+        if (dot) dot.style.opacity = "0";
+        targetScale = 2.2;
+      } else if (previewEl) {
+        el.style.mixBlendMode = "difference";
+        el.style.backgroundColor = "#FFFFFF";
+        el.style.boxShadow = "none";
+        if (dot) dot.style.opacity = "1";
+        targetScale = 5.6;
+      } else if (interactiveEl) {
+        el.style.mixBlendMode = "difference";
+        el.style.backgroundColor = "#FFFFFF";
+        el.style.boxShadow = "none";
+        if (dot) dot.style.opacity = "0";
+        targetScale = 1.8;
+      } else {
+        el.style.mixBlendMode = "difference";
+        el.style.backgroundColor = "#FFFFFF";
+        el.style.boxShadow = "none";
+        if (dot) dot.style.opacity = "0";
+        targetScale = 1;
+      }
+    };
+
     const onMouseMove = (e: MouseEvent) => {
       targetX = e.clientX;
       targetY = e.clientY;
@@ -61,20 +109,13 @@ export function CustomCursor() {
     };
 
     const onMouseOver = (e: MouseEvent) => {
-      const target = e.target as HTMLElement | null;
-      if (target?.closest(INTERACTIVE_SELECTOR)) {
-        targetScale = 1.8;
-        schedule();
-      }
+      updateMode(e.target as HTMLElement | null);
+      schedule();
     };
 
     const onMouseOut = (e: MouseEvent) => {
-      const target = e.target as HTMLElement | null;
-      const related = e.relatedTarget as HTMLElement | null;
-      if (target?.closest(INTERACTIVE_SELECTOR) && !related?.closest(INTERACTIVE_SELECTOR)) {
-        targetScale = 1;
-        schedule();
-      }
+      updateMode(e.relatedTarget as HTMLElement | null);
+      schedule();
     };
 
     const onMouseLeave = () => {
@@ -94,13 +135,21 @@ export function CustomCursor() {
       document.removeEventListener("mouseleave", onMouseLeave);
       if (rafId) window.cancelAnimationFrame(rafId);
     };
-  }, []);
+  }, [isFine, isLogsRoute]);
 
-  return (
+  if (!isFine || isLogsRoute || typeof document === "undefined") return null;
+
+  return createPortal(
     <div
       ref={cursorRef}
       aria-hidden="true"
-      className="pointer-events-none fixed top-0 left-0 z-[9999] h-2.5 w-2.5 rounded-full bg-white mix-blend-difference opacity-0 will-change-transform hidden [@media(pointer:fine)]:block"
-    />
+      className="pointer-events-none fixed top-0 left-0 z-[9999] h-2.5 w-2.5 rounded-full bg-white mix-blend-difference opacity-0 will-change-transform flex items-center justify-center"
+    >
+      <span
+        ref={dotRef}
+        className="w-[2px] h-[2px] rounded-full bg-white opacity-0 transition-opacity duration-150"
+      />
+    </div>,
+    document.body,
   );
 }

@@ -16,6 +16,8 @@ import Rooms from "./pages/Rooms";
 import RoomView from "./pages/RoomView";
 import PublicPiece from "./pages/PublicPiece";
 import PublicRoom from "./pages/PublicRoom";
+import LogsIndex from "./pages/LogsIndex";
+import LogDetail from "./pages/LogDetail";
 import { AudioQueueProvider } from "./context/AudioQueueContext";
 import { AuthProvider } from "./context/AuthContext";
 import { AuthDialog } from "./components/AuthDialog";
@@ -46,6 +48,8 @@ const App = () => (
             <Route path="/room/:slug" element={<RoomView />} />
             <Route path="/s/:slug" element={<PublicPiece />} />
             <Route path="/s/room/:slug" element={<PublicRoom />} />
+            <Route path="/logs" element={<LogsIndex />} />
+            <Route path="/logs/:slug" element={<LogDetail />} />
             <Route path="*" element={<NotFound />} />
           </Routes>
           <AuthDialog />

@@ -5,16 +5,17 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/utils";
 
 const buttonVariants = cva(
-  "group relative overflow-hidden inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-none border border-black dark:border-white bg-transparent text-black dark:text-white text-sm font-medium ring-offset-background transition-colors duration-300 hover:text-white dark:hover:text-black focus-visible:text-white dark:focus-visible:text-black focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
+  "group relative overflow-hidden inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-none border border-foreground bg-transparent text-foreground text-sm font-medium ring-offset-background transition-colors duration-300 hover:text-background focus-visible:text-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-45 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
   {
     variants: {
       variant: {
         default: "",
-        destructive: "border-destructive text-destructive hover:text-destructive-foreground",
-        outline: "",
-        secondary: "",
-        ghost: "",
-        link: "border-transparent underline-offset-4 hover:underline",
+        primary: "bg-accent text-accent-foreground border-accent hover:bg-[#8F82FF] hover:text-accent-foreground focus-visible:text-accent-foreground",
+        destructive: "border-destructive text-destructive hover:bg-[#FF7579] hover:text-destructive-foreground focus-visible:text-destructive-foreground",
+        outline: "border-border text-foreground",
+        secondary: "border-border text-foreground",
+        ghost: "border-transparent text-muted-foreground hover:text-foreground hover:bg-card focus-visible:text-foreground",
+        link: "border-transparent underline-offset-4 hover:underline hover:text-foreground",
       },
       size: {
         default: "h-10 px-4 py-2",
@@ -46,12 +47,21 @@ const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
       );
     }
 
+    const showWipe = variant !== "ghost" && variant !== "link" && variant !== "primary";
+
     return (
-      <button className={cn(buttonVariants({ variant, size, className }))} ref={ref} {...props}>
-        <span
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 z-0 origin-left scale-x-0 bg-black dark:bg-white transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-x-100 group-focus-visible:scale-x-100"
-        />
+      <button
+        className={cn(buttonVariants({ variant, size, className }))}
+        data-cursor={variant === "primary" ? "action" : undefined}
+        ref={ref}
+        {...props}
+      >
+        {showWipe && (
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 z-0 origin-left scale-x-0 bg-foreground transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-x-100 group-focus-visible:scale-x-100"
+          />
+        )}
         <span className="relative z-10 inline-flex items-center justify-center gap-2">{children}</span>
       </button>
     );

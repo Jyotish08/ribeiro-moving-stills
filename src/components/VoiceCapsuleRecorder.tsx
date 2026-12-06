@@ -229,8 +229,8 @@ export function VoiceCapsuleRecorder({
       {state === "recording" && (
         <div className="space-y-4">
           <div className="flex items-center justify-between">
-            <span className="font-mono text-xs uppercase tracking-widest text-destructive flex items-center gap-2">
-              <span className="w-2 h-2 rounded-full bg-destructive animate-pulse" aria-hidden />
+            <span className="font-mono text-xs uppercase tracking-widest text-foreground flex items-center gap-2">
+              <span className="w-2 h-2 rounded-full bg-accent animate-pulse" aria-hidden />
               Recording
             </span>
             <span className="font-mono text-xs tabular-nums text-foreground">
@@ -252,7 +252,7 @@ export function VoiceCapsuleRecorder({
           <Button
             type="button"
             onClick={stopRecording}
-            className="w-full rounded-none bg-destructive text-destructive-foreground text-xs uppercase tracking-widest py-2.5"
+            className="w-full rounded-none bg-foreground text-background border-foreground text-xs uppercase tracking-widest py-2.5"
           >
             <Square size={13} className="mr-2" aria-hidden /> Stop & Lock Capsule
           </Button>
@@ -268,8 +268,8 @@ export function VoiceCapsuleRecorder({
       {state === "recorded" && take && (
         <div className="space-y-3">
           <div className="flex items-center justify-between">
-            <span className="font-mono text-xs uppercase tracking-widest text-emerald-500 flex items-center gap-1.5">
-              <CheckCircle2 size={14} aria-hidden /> Voice Capsule Ready ({take.durationSeconds}s)
+            <span className="font-mono text-xs uppercase tracking-widest text-foreground flex items-center gap-1.5">
+              <CheckCircle2 size={14} className="text-accent" aria-hidden /> Voice Capsule Ready ({take.durationSeconds}s)
             </span>
             <button
               type="button"
@@ -301,8 +301,9 @@ export function VoiceCapsuleRecorder({
           <div className="flex flex-wrap items-center gap-2">
             <Button
               type="button"
+              variant="primary"
               onClick={startRecording}
-              className="rounded-none bg-accent text-accent-foreground text-xs uppercase tracking-widest"
+              className="rounded-none text-xs uppercase tracking-widest"
             >
               <Mic size={13} className="mr-2" aria-hidden /> Record 20s Capsule
             </Button>

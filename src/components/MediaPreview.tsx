@@ -74,7 +74,7 @@ function FullPreview({
     case "image":
       return (
         <SpatialPinOverlay pins={pins} placing={placingPin} hidden={hidePins} onAddPin={onAddPin}>
-          <div className="image-reveal">
+          <div className="ara-media-frame image-reveal" data-cursor="preview">
             <img src={resolvedSrc} alt={preview.alt} className="w-full" />
           </div>
         </SpatialPinOverlay>

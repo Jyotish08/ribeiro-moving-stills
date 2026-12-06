@@ -232,11 +232,8 @@ const Project = () => {
               {/* Right Column: Framed Immutable Original Capsule */}
               <div className="lg:col-span-5 border border-separator bg-card p-6 space-y-5">
                 <div className="flex items-center justify-between gap-2 border-b border-separator pb-3">
-                  <span
-                    className="font-mono text-[10px] uppercase tracking-widest px-2 py-0.5 text-white"
-                    style={{ backgroundColor: "var(--accent-capsule)" }}
-                  >
-                    Immutable Original Capsule
+                  <span className="font-mono text-[10px] uppercase tracking-widest px-2 py-0.5 border border-separator bg-background text-foreground">
+                    [•] Immutable Original Capsule
                   </span>
                   <span className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground">
                     {formatArtworkDate(dateCreated, "long")}
@@ -314,8 +311,9 @@ const Project = () => {
                   )}
                   <button
                     type="button"
+                    data-cursor="action"
                     onClick={() => setRecorder(recorder === "revisit" ? null : "revisit")}
-                    className="min-h-[44px] inline-flex items-center gap-2 bg-accent text-accent-foreground px-4 py-2 text-xs uppercase tracking-widest"
+                    className="min-h-[44px] inline-flex items-center gap-2 bg-accent text-accent-foreground px-4 py-2 text-xs uppercase tracking-widest hover:bg-[#8F82FF] transition-colors"
                   >
                     <Mic size={13} aria-hidden /> + Record a Revisit Reflection
                   </button>
@@ -456,6 +454,7 @@ const Project = () => {
 
                 <button
                   type="button"
+                  data-cursor="action"
                   disabled={publishing}
                   onClick={async () => {
                     if (!isCloudMirrorConfigured || !user) {

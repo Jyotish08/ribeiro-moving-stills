@@ -139,7 +139,7 @@ export function SpatialPinOverlay({
             value={label}
             onChange={(e) => setLabel(e.target.value)}
             placeholder="Label (optional)"
-            className="w-full bg-transparent border-b border-separator py-1.5 text-sm text-foreground placeholder:text-muted-foreground/60 focus:outline-none focus:border-accent"
+            className="w-full bg-transparent border-b border-separator py-1.5 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-accent"
           />
           <VoiceRecorder
             maxSeconds={20}
