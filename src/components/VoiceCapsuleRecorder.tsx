@@ -20,6 +20,7 @@ interface VoiceCapsuleRecorderProps {
   take: RecordedTake | null;
   onTakeChange: (take: RecordedTake | null) => void;
   onSkipVoice?: () => void;
+  compact?: boolean;
 }
 
 function formatClock(sec: number): string {
@@ -31,6 +32,7 @@ export function VoiceCapsuleRecorder({
   take,
   onTakeChange,
   onSkipVoice,
+  compact = false,
 }: VoiceCapsuleRecorderProps) {
   const [state, setState] = useState<RecorderState>(take ? "recorded" : "idle");
   const [elapsed, setElapsed] = useState(0);
@@ -212,7 +214,7 @@ export function VoiceCapsuleRecorder({
     state === "error_hardware";
 
   return (
-    <div className="border border-separator p-4 space-y-4">
+    <div className={compact ? "space-y-3" : "border border-separator p-4 space-y-4"}>
       <input
         ref={fileRef}
         type="file"
@@ -286,7 +288,7 @@ export function VoiceCapsuleRecorder({
       {(state === "idle" || isError) && (
         <div className="space-y-3">
           {isError && errorMessage && (
-            <div className="flex items-start gap-2 text-xs text-destructive border border-destructive/40 p-3">
+            <div className={`flex items-start gap-2 text-xs p-3 ${compact ? "border border-white/10 text-muted-foreground" : "text-destructive border border-destructive/40"}`}>
               <AlertCircle size={14} className="shrink-0 mt-0.5" aria-hidden />
               <span>{errorMessage}</span>
             </div>
@@ -303,28 +305,32 @@ export function VoiceCapsuleRecorder({
               type="button"
               variant="primary"
               onClick={startRecording}
-              className="rounded-none text-xs uppercase tracking-widest"
+              className={compact ? "rounded-full bg-foreground text-background hover:bg-foreground/90" : "rounded-none text-xs uppercase tracking-widest"}
             >
-              <Mic size={13} className="mr-2" aria-hidden /> Record 20s Capsule
+              <Mic size={13} className="mr-2" aria-hidden /> {compact ? "Start recording" : "Record 20s Capsule"}
             </Button>
 
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => fileRef.current?.click()}
-              className="rounded-none border-separator text-xs uppercase tracking-widest"
-            >
-              <Upload size={13} className="mr-2" aria-hidden /> Upload Audio (.mp3 / .wav / .m4a)
-            </Button>
+            {!compact && (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => fileRef.current?.click()}
+                className="rounded-none border-separator text-xs uppercase tracking-widest"
+              >
+                <Upload size={13} className="mr-2" aria-hidden /> Upload Audio (.mp3 / .wav / .m4a)
+              </Button>
+            )}
           </div>
 
-          <button
-            type="button"
-            onClick={handleContinueWithoutVoice}
-            className="text-xs uppercase tracking-widest text-muted-foreground hover:text-foreground underline underline-offset-4"
-          >
-            Continue Without Voice (Text Saved)
-          </button>
+          {!compact && (
+            <button
+              type="button"
+              onClick={handleContinueWithoutVoice}
+              className="text-xs uppercase tracking-widest text-muted-foreground hover:text-foreground underline underline-offset-4"
+            >
+              Continue Without Voice (Text Saved)
+            </button>
+          )}
         </div>
       )}
     </div>

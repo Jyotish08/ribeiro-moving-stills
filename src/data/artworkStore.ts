@@ -467,6 +467,33 @@ export async function addArtwork(input: NewArtworkInput): Promise<Artwork> {
   });
 }
 
+/** Remove a creator-added piece and its local attachments. Built-in seed pieces are preserved. */
+export async function removeArtwork(artworkId: string): Promise<boolean> {
+  return mutateState((latest) => {
+    const exists = latest.entries.some((entry) => entry.id === artworkId);
+    if (!exists) return { next: latest, result: false, skipPersist: true };
+    const memos = { ...latest.memos };
+    const revisits = { ...latest.revisits };
+    const resurfaces = { ...(latest.resurfaces ?? {}) };
+    const pins = { ...(latest.pins ?? {}) };
+    delete memos[artworkId];
+    delete revisits[artworkId];
+    delete resurfaces[artworkId];
+    delete pins[artworkId];
+    return {
+      next: {
+        ...latest,
+        entries: latest.entries.filter((entry) => entry.id !== artworkId),
+        memos,
+        revisits,
+        ...(Object.keys(resurfaces).length ? { resurfaces } : {}),
+        ...(Object.keys(pins).length ? { pins } : {}),
+      },
+      result: true,
+    };
+  });
+}
+
 /** Attach the original memo to a piece that has none yet. */
 export async function attachVoiceMemo(artworkId: string, memo: VoiceMemo) {
   return mutateState((latest, latestMerged) => {

@@ -54,26 +54,26 @@ html.logs-route body {
   }
 
   .dark {
-    /* ARA Committed Dark Palette — Ultraviolet Graphite */
+    /* ARA — ultraviolet graphite */
     --ara-canvas: #0D0E12;
-    --ara-surface: #16181D;
-    --ara-ink: #EDEEF0;
-    --ara-ink-muted: #868A93;
-    --ara-hairline: #34373F;
-    --ara-hairline-hi: rgba(237, 238, 240, 0.18);
+    --ara-surface: #14161D;
+    --ara-ink: #F2F3F7;
+    --ara-ink-muted: #8A8F9E;
+    --ara-hairline: rgba(255, 255, 255, 0.08);
+    --ara-hairline-hi: rgba(255, 255, 255, 0.16);
     --ara-accent: #7B6CFF;
     --ara-accent-hover: #8F82FF;
     --ara-danger: #FF5A5F;
     --ara-scrim: linear-gradient(to top, rgba(13, 14, 18, 0.72), rgba(13, 14, 18, 0));
 
     --background: 228 16% 6%;
-    --foreground: 220 9% 94%;
+    --foreground: 228 24% 96%;
 
-    --card: 223 14% 10%;
-    --card-foreground: 220 9% 94%;
+    --card: 228 18% 10%;
+    --card-foreground: 228 24% 96%;
 
-    --popover: 223 14% 10%;
-    --popover-foreground: 220 9% 94%;
+    --popover: 228 18% 10%;
+    --popover-foreground: 228 24% 96%;
 
     --primary: 220 9% 94%;
     --primary-foreground: 228 16% 6%;
@@ -81,8 +81,8 @@ html.logs-route body {
     --secondary: 223 14% 10%;
     --secondary-foreground: 220 9% 94%;
 
-    --muted: 223 14% 10%;
-    --muted-foreground: 222 6% 55%;
+    --muted: 228 18% 10%;
+    --muted-foreground: 227 9% 58%;
 
     --accent: 246 100% 71%;
     --accent-foreground: 228 16% 6%;
@@ -90,12 +90,12 @@ html.logs-route body {
     --destructive: 358 100% 68%;
     --destructive-foreground: 228 16% 6%;
 
-    --border: 224 10% 22.5%;
-    --input: 224 10% 22.5%;
+    --border: 228 12% 16%;
+    --input: 228 12% 16%;
     --ring: 246 100% 71%;
 
     --hover-bg: 223 14% 10%;
-    --separator: 224 10% 22.5%;
+    --separator: 228 12% 16%;
 
     --sidebar-background: 228 16% 6%;
     --sidebar-foreground: 220 9% 94%;
@@ -103,7 +103,7 @@ html.logs-route body {
     --sidebar-primary-foreground: 228 16% 6%;
     --sidebar-accent: 223 14% 10%;
     --sidebar-accent-foreground: 220 9% 94%;
-    --sidebar-border: 224 10% 22.5%;
+    --sidebar-border: 228 12% 16%;
     --sidebar-ring: 246 100% 71%;
   }
 
@@ -119,7 +119,7 @@ html.logs-route body {
 
   .dark {
     scrollbar-width: thin;
-    scrollbar-color: #34373F #0D0E12;
+    scrollbar-color: #2A2D36 #0D0E12;
   }
 
   .dark ::-webkit-scrollbar {
@@ -132,7 +132,7 @@ html.logs-route body {
   }
 
   .dark ::-webkit-scrollbar-thumb {
-    background: #34373F;
+    background: #2A2D36;
   }
 
   .dark ::-webkit-scrollbar-thumb:hover {
@@ -153,7 +153,7 @@ html.logs-route body {
   }
 
   h1, h2, h3, h4, h5, h6 {
-    font-family: 'Syne', sans-serif;
+    font-family: 'Inter', sans-serif;
   }
 }
 
@@ -165,7 +165,7 @@ html.logs-route body {
 
   .text-display {
     @apply text-5xl md:text-7xl lg:text-8xl xl:text-9xl font-bold tracking-tight;
-    font-family: 'Syne', sans-serif;
+    font-family: 'Inter', sans-serif;
   }
 
   .text-headline {
@@ -291,10 +291,10 @@ html.logs-route body {
 }
 
 .ara-wordmark {
-  font-family: 'Plus Jakarta Sans', sans-serif;
-  font-weight: 700;
+  font-family: 'Inter', sans-serif;
+  font-weight: 600;
   text-transform: uppercase;
-  letter-spacing: 0.18em;
+  letter-spacing: 0.22em;
 }
 
 @media (prefers-reduced-motion: reduce) {

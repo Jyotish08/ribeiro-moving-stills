@@ -1,372 +1,204 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
+import { ArrowRight, ChevronDown } from "lucide-react";
 import { Link } from "react-router-dom";
-import { Plus, ArrowRight, Mic } from "lucide-react";
+import { FloatingCaptureDock } from "@/components/FloatingCaptureDock";
+import { InlineAudioPlayer } from "@/components/InlineAudioPlayer";
 import { Layout } from "@/components/Layout";
-import { ArtifactSpecimenCard } from "@/components/ArtifactSpecimenCard";
-import { ArchivalAudioPlayer } from "@/components/ArchivalAudioPlayer";
-import { AwaitingReflectionIndex } from "@/components/AwaitingReflectionIndex";
 import { NewEntrySheet } from "@/components/NewEntrySheet";
-import { formatArtworkDate, getCoverImage, type Artwork } from "@/data/artworks";
-import { useArtworks } from "@/data/artworkStore";
+import { formatArtworkDate, formatDuration, getCoverImage, type Artwork } from "@/data/artworks";
+import { useArtworks, useStoreReady } from "@/data/artworkStore";
 import { useResolvedMediaUrl } from "@/lib/media";
-import { resolveArtifactDomain, type ArtifactDomain } from "@/types/artifact";
-import { cn } from "@/lib/utils";
+import { resolveArtifactDomain } from "@/types/artifact";
 
-function ArchiveNodeImage({ artwork }: { artwork: Artwork }) {
-  const src = useResolvedMediaUrl(getCoverImage(artwork));
-  return <img src={src} alt={artwork.mediaPreview.alt} className="w-full h-full object-cover" />;
+type WallFilter = "All" | "Builds" | "Visual" | "Writing" | "Sound" | "Sparks";
+
+const filters: WallFilter[] = ["All", "Builds", "Visual", "Writing", "Sound", "Sparks"];
+
+function wallCategory(artwork: Artwork): WallFilter {
+  const domain = resolveArtifactDomain(
+    (artwork as Artwork & { domain?: string }).domain ?? (artwork.status === "spark" ? "SPARK" : artwork.medium),
+  );
+  if (domain === "CODE_BUILD" || domain === "STUDY_PROOF") return "Builds";
+  if (domain === "WRITING") return "Writing";
+  if (domain === "AUDIO_MUSIC") return "Sound";
+  if (domain === "SPARK") return "Sparks";
+  return "Visual";
 }
 
-type GridFilter = "ALL" | ArtifactDomain;
+function WallImage({ artwork }: { artwork: Artwork }) {
+  const src = useResolvedMediaUrl(getCoverImage(artwork));
+  return <img src={src} alt={artwork.mediaPreview.alt} className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-[1.015]" />;
+}
 
-const GRID_FILTERS: { id: GridFilter; label: string }[] = [
-  { id: "ALL", label: "All" },
-  { id: "CODE_BUILD", label: "Code / Build" },
-  { id: "STUDY_PROOF", label: "Study / Proof" },
-  { id: "WRITING", label: "Writing" },
-  { id: "AUDIO_MUSIC", label: "Audio" },
-  { id: "VISUAL", label: "Visual" },
-  { id: "SPARK", label: "Sparks" },
-];
+function Waveform({ seed }: { seed: string }) {
+  return (
+    <div className="flex h-6 items-center gap-[3px]" aria-hidden>
+      {Array.from({ length: 22 }, (_, index) => {
+        const value = ((seed.charCodeAt(index % seed.length) + index * 17) % 17) + 4;
+        return <span key={index} className="w-px rounded-full bg-white/25" style={{ height: value }} />;
+      })}
+    </div>
+  );
+}
 
-const HERO_LINES = ["What you made, what you felt—", "somewhere it actually belongs."];
-
-const Index = () => {
-  const artworks = useArtworks();
-  const [filter, setFilter] = useState<GridFilter>("ALL");
-  const [newOpen, setNewOpen] = useState(false);
-  const [heroRevealed, setHeroRevealed] = useState(false);
-  const heroSectionRef = useRef<HTMLElement>(null);
-  const heroLineRefs = useRef<(HTMLSpanElement | null)[]>([]);
-  const heroSubcopyRef = useRef<HTMLParagraphElement>(null);
-
-  useEffect(() => {
-    const raf = window.requestAnimationFrame(() => setHeroRevealed(true));
-    return () => window.cancelAnimationFrame(raf);
-  }, []);
-
-  useEffect(() => {
-    let rafId = 0;
-    let currentY = window.scrollY;
-    let targetY = window.scrollY;
-    let velocity = 0;
-
-    const tick = () => {
-      targetY = window.scrollY;
-      const prevY = currentY;
-      currentY += (targetY - currentY) * 0.14;
-      velocity = (currentY - prevY) * 0.35;
-
-      const heroEl = heroSectionRef.current;
-      const heroHeight = heroEl ? Math.max(heroEl.offsetHeight, 1) : 420;
-      const progress = Math.min(1.5, Math.max(0, currentY / heroHeight));
-      const clampedSkew = Math.max(-3.5, Math.min(3.5, -velocity * 0.18));
-
-      heroLineRefs.current.forEach((el, idx) => {
-        if (!el) return;
-        const direction = idx % 2 === 0 ? 1 : -1;
-        const driftX = direction * progress * (10 + idx * 4);
-        el.style.transform = `translate3d(${driftX}px, 0, 0) skewX(${clampedSkew}deg)`;
-      });
-
-      if (heroSubcopyRef.current) {
-        heroSubcopyRef.current.style.transform = `translate3d(0, ${progress * -8}px, 0)`;
-      }
-
-      if (Math.abs(targetY - currentY) > 0.1 || Math.abs(velocity) > 0.05) {
-        rafId = window.requestAnimationFrame(tick);
-      } else {
-        rafId = 0;
-      }
-    };
-
-    const onScroll = () => {
-      if (!rafId) {
-        rafId = window.requestAnimationFrame(tick);
-      }
-    };
-
-    window.addEventListener("scroll", onScroll, { passive: true });
-    return () => {
-      window.removeEventListener("scroll", onScroll);
-      if (rafId) window.cancelAnimationFrame(rafId);
-    };
-  }, []);
-
-  // Zone A: Live "Then vs. Now" Mirror Spotlight
-  const spotlight = useMemo(() => {
-    return (
-      artworks.find((a) => a.audioUrl && a.revisitMemos && a.revisitMemos.length > 0) ??
-      artworks.find((a) => a.revisitMemos && a.revisitMemos.length > 0) ??
-      artworks[0]
-    );
-  }, [artworks]);
-
-  // Zone B: Unvisited Moments Queue (0 revisit reflections)
-  const unvisited = useMemo(() => {
-    return artworks.filter((a) => !a.revisitMemos || a.revisitMemos.length === 0).slice(0, 6);
-  }, [artworks]);
-
-  // Zone C: Recent Archive Nodes Grid
-  const filteredNodes = useMemo(() => {
-    if (filter === "ALL") return artworks;
-    return artworks.filter((a) => {
-      const domain = resolveArtifactDomain(
-        (a as Artwork & { domain?: string }).domain ?? (a.status === "spark" ? "SPARK" : a.medium),
-      );
-      return domain === filter;
-    });
-  }, [artworks, filter]);
-
-  const latestRevisit = spotlight?.revisitMemos?.[spotlight.revisitMemos.length - 1];
+function WallCard({ artwork, index }: { artwork: Artwork; index: number }) {
+  const hasVisual =
+    (artwork as Artwork & { hasVisualCover?: boolean }).hasVisualCover !== false &&
+    artwork.mediaPreview.kind !== "image"
+      ? true
+      : (artwork as Artwork & { hasVisualCover?: boolean }).hasVisualCover !== false &&
+        artwork.mediaPreview.kind === "image" &&
+        artwork.mediaPreview.src !== "/placeholder.svg";
+  const sizeClass =
+    index % 7 === 0
+      ? "lg:col-span-2"
+      : index % 7 === 3
+        ? "lg:row-span-2"
+        : "";
 
   return (
-    <Layout showEchelonFooter>
-      {/* Compact ARA Thesis Header */}
-      <section ref={heroSectionRef} className="container-wide pt-10 pb-10 border-b border-separator overflow-hidden">
-        <div className="max-w-4xl space-y-4">
-          <p className="font-mono text-[11px] uppercase tracking-widest text-muted-foreground">
-            ARA // Personal Archive & Creative Mirror
-          </p>
-          <h1 className="font-display text-3xl sm:text-5xl md:text-6xl font-bold tracking-tight text-foreground leading-[1.02]">
-            {HERO_LINES.map((line, idx) => (
-              <span key={line} className="block overflow-hidden">
-                <span
-                  ref={(el) => {
-                    heroLineRefs.current[idx] = el;
-                  }}
-                  className="inline-block will-change-transform"
-                  style={{
-                    transition: "transform 900ms cubic-bezier(0.16, 1, 0.3, 1), opacity 900ms cubic-bezier(0.16, 1, 0.3, 1)",
-                    transitionDelay: `${idx * 90}ms`,
-                    transform: heroRevealed ? "translate3d(0, 0, 0)" : "translate3d(0, 105%, 0)",
-                    opacity: heroRevealed ? 1 : 0,
-                  }}
-                >
-                  {line}
-                </span>
-              </span>
-            ))}
-          </h1>
-          <div className="overflow-hidden">
-            <p
-              ref={heroSubcopyRef}
-              className="text-sm md:text-base text-muted-foreground max-w-2xl leading-relaxed will-change-transform"
-              style={{
-                transition: "transform 950ms cubic-bezier(0.16, 1, 0.3, 1), opacity 950ms cubic-bezier(0.16, 1, 0.3, 1)",
-                transitionDelay: "280ms",
-                transform: heroRevealed ? "translate3d(0, 0, 0)" : "translate3d(0, 100%, 0)",
-                opacity: heroRevealed ? 1 : 0,
-              }}
-            >
-              ARA is a private, local-first personal archive and creative mirror for your code breakthroughs, proofs, essays, music, and visual work—preserving your locked original voice conviction and how your thinking evolves over time.
-            </p>
-          </div>
-          <div className="pt-2 flex flex-wrap items-center gap-3">
-            <button
-              type="button"
-              data-cursor="action"
-              onClick={() => setNewOpen(true)}
-              className="inline-flex items-center gap-2 rounded-none border border-accent bg-accent px-5 py-2.5 text-xs uppercase tracking-widest text-accent-foreground transition-colors duration-200 hover:bg-[#8F82FF] hover:border-[#8F82FF]"
-            >
-              <Plus size={14} aria-hidden /> Archive an Artifact
-            </button>
-            <Link
-              to="/work"
-              className="group relative overflow-hidden inline-flex items-center gap-2 rounded-none border border-foreground px-5 py-2.5 text-xs uppercase tracking-widest text-foreground transition-colors duration-300 hover:text-background focus-visible:text-background"
-            >
-              <span
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-0 z-0 origin-left scale-x-0 bg-foreground transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-x-100 group-focus-visible:scale-x-100"
-              />
-              <span className="relative z-10 inline-flex items-center gap-2">
-                Open Full Archive
-              </span>
-            </Link>
-          </div>
-          <p className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground pt-1">
-            Locked Original Voice Capsule • Append-Only Revisit Timeline • 100% Private Browser IndexedDB
-          </p>
+    <Link to={`/work/${artwork.id}`} className={`group min-w-0 ${sizeClass}`}>
+      {hasVisual ? (
+        <div className={`overflow-hidden bg-card ${index % 7 === 3 ? "aspect-[3/4] lg:h-full lg:min-h-[560px]" : index % 7 === 0 ? "aspect-[16/9]" : "aspect-[4/3]"}`}>
+          <WallImage artwork={artwork} />
         </div>
-      </section>
-
-      {/* Zone A: Live "Then vs. Now" Mirror Spotlight */}
-      {spotlight && (
-        <section className="container-wide py-10 border-b border-separator" aria-label="Then vs. Now Mirror Spotlight">
-          <div className="flex items-center justify-between gap-4 mb-6">
-            <div>
-              <p className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground">
-                Zone A · Live Mirror Spotlight
-              </p>
-              <h2 className="font-display text-2xl md:text-3xl font-bold tracking-tight mt-1">
-                {spotlight.title}
-              </h2>
-            </div>
-            <Link
-              to={`/work/${spotlight.id}`}
-              className="inline-flex items-center gap-1.5 text-xs uppercase tracking-widest text-foreground hover:text-accent transition-colors"
-            >
-              Inspect Node <ArrowRight size={13} aria-hidden />
-            </Link>
+      ) : (
+        <div className={`flex flex-col justify-between border border-white/[0.08] bg-[#14161D] p-6 ${index % 7 === 3 ? "min-h-[420px]" : "aspect-[4/3] min-h-[260px]"}`}>
+          <div className="flex items-center justify-between font-mono text-[10px] text-muted-foreground">
+            <span>{wallCategory(artwork)}</span>
+            <span>{formatArtworkDate(artwork.dateCreated)}</span>
           </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            {/* THEN: Original Voice Capsule */}
-            <div className="border border-separator bg-card p-6 space-y-4">
-              <div className="flex items-center justify-between">
-                <span className="font-mono text-[10px] uppercase tracking-widest px-2 py-0.5 border border-separator bg-background text-foreground">
-                  [•] THEN · Original Voice Capsule
-                </span>
-                <span className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground">
-                  {formatArtworkDate(spotlight.dateCreated)}
-                </span>
-              </div>
-              <blockquote className="font-serif italic text-lg leading-relaxed text-foreground">
-                “{spotlight.initialDriveNote}”
-              </blockquote>
-              {spotlight.audioUrl ? (
-                <ArchivalAudioPlayer
-                  src={spotlight.audioUrl}
-                  variant="original"
-                  durationSeconds={spotlight.audioMeta.durationSeconds}
-                />
-              ) : (
-                <p className="font-mono text-[11px] uppercase tracking-widest text-muted-foreground">
-                  No original audio attached
-                </p>
-              )}
-            </div>
-
-            {/* NOW: Latest Revisit Reflection */}
-            <div className="border border-separator bg-card p-6 space-y-4">
-              <div className="flex items-center justify-between">
-                <span className="font-mono text-[10px] uppercase tracking-widest px-2 py-0.5 border border-separator bg-background text-muted-foreground">
-                  ↝ NOW · Revisit Reflection
-                </span>
-                <span className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground">
-                  {latestRevisit ? formatArtworkDate(latestRevisit.recordedAt) : "Awaiting revisit"}
-                </span>
-              </div>
-              {latestRevisit ? (
-                <>
-                  {latestRevisit.note && (
-                    <p className="font-serif italic text-lg leading-relaxed text-foreground">
-                      “{latestRevisit.note}”
-                    </p>
-                  )}
-                  <ArchivalAudioPlayer
-                    src={latestRevisit.audioUrl}
-                    variant="revisit"
-                    durationSeconds={latestRevisit.durationSeconds}
-                  />
-                </>
-              ) : (
-                <div className="space-y-3 py-2">
-                  <p className="text-sm text-muted-foreground">
-                    No revisit reflection recorded yet. Listen to your original conviction and add how your thinking has shifted.
-                  </p>
-                  <Link
-                    to={`/work/${spotlight.id}`}
-                    className="inline-flex items-center gap-2 text-xs uppercase tracking-widest text-accent hover:underline"
-                  >
-                    <Mic size={13} aria-hidden /> Record Revisit
-                  </Link>
-                </div>
-              )}
-            </div>
+          <blockquote className="max-w-[28rem] text-xl font-medium leading-snug tracking-[-0.025em] sm:text-2xl">
+            “{artwork.initialDriveNote || artwork.title}”
+          </blockquote>
+          <div className="flex items-end justify-between gap-4">
+            <Waveform seed={artwork.id} />
+            {artwork.audioUrl && (
+              <span className="font-mono text-[10px] text-muted-foreground">{formatDuration(artwork.audioMeta.durationSeconds)}</span>
+            )}
           </div>
-        </section>
+        </div>
       )}
+      <div className="flex items-start justify-between gap-4 py-3">
+        <h2 className="text-sm font-medium tracking-[-0.01em]">{artwork.title}</h2>
+        <time className="shrink-0 font-mono text-[10px] text-muted-foreground">{formatArtworkDate(artwork.dateCreated)}</time>
+      </div>
+    </Link>
+  );
+}
 
-      {/* Zone B: Unvisited Moments Queue */}
-      {unvisited.length > 0 && <AwaitingReflectionIndex items={unvisited} />}
+function RevisitStrip({ pieces }: { pieces: Artwork[] }) {
+  const candidates = pieces.filter((piece) => piece.audioUrl && (!piece.revisitMemos || piece.revisitMemos.length === 0));
+  const [index, setIndex] = useState(0);
+  const [open, setOpen] = useState(true);
+  const piece = candidates[index % Math.max(candidates.length, 1)];
+  const thumb = useResolvedMediaUrl(piece ? getCoverImage(piece) : null);
+  if (!piece) return null;
 
-      {/* Zone C: Recent Archive Nodes Grid */}
-      <section className="container-wide py-12 pb-24" aria-label="Recent Archive Nodes">
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-8">
-          <div>
-            <p className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground">
-              Zone C · Archive Nodes
-            </p>
-            <h2 className="font-display text-2xl md:text-3xl font-bold tracking-tight mt-1">
-              Recent Entries
-            </h2>
-          </div>
-
-          <div className="flex overflow-x-auto no-scrollbar gap-2 pb-1" role="tablist" aria-label="Filter archive nodes">
-            {GRID_FILTERS.map((f) => {
-              const active = filter === f.id;
-              return (
-                <button
-                  key={f.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  onClick={() => setFilter(f.id)}
-                  className={cn(
-                    "min-h-[44px] shrink-0 font-mono text-[10px] md:text-xs uppercase tracking-widest px-3.5 py-2 border transition-colors",
-                    active
-                      ? "bg-foreground text-background border-foreground"
-                      : "border-separator text-muted-foreground hover:text-foreground",
-                  )}
-                >
-                  {f.label}
-                </button>
-              );
-            })}
+  return (
+    <section className="border-y border-white/[0.08]" aria-label="Revisit an older piece">
+      <div className="mx-auto max-w-[1480px] px-5 sm:px-8 lg:px-12">
+        <div className="flex min-h-20 items-center gap-3 py-3 sm:gap-5">
+          <button type="button" onClick={() => setOpen((value) => !value)} className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-white/[0.05] hover:text-foreground" aria-label={open ? "Collapse revisit" : "Expand revisit"}>
+            <ChevronDown size={14} className={`transition-transform ${open ? "" : "-rotate-90"}`} aria-hidden />
+          </button>
+          <img src={thumb} alt="" className="h-11 w-11 shrink-0 object-cover" />
+          <p className="min-w-0 flex-1 truncate text-sm text-foreground/90">
+            You made <span className="font-medium text-foreground">{piece.title}</span> 3 months ago — still feel the same?
+          </p>
+          {open && (
+            <div className="hidden w-44 md:block">
+              <InlineAudioPlayer src={piece.audioUrl!} durationSeconds={piece.audioMeta.durationSeconds} compact label={piece.title} />
+            </div>
+          )}
+          <div className="flex shrink-0 items-center gap-1 sm:gap-2">
+            <Link to={`/work/${piece.id}`} className="rounded-full px-3 py-2 text-xs text-muted-foreground hover:bg-white/[0.05] hover:text-foreground">
+              Reflect
+            </Link>
+            <button type="button" onClick={() => setIndex((value) => (value + 1) % candidates.length)} className="inline-flex items-center gap-1 rounded-full px-3 py-2 text-xs text-muted-foreground hover:bg-white/[0.05] hover:text-foreground">
+              Next <ArrowRight size={12} aria-hidden />
+            </button>
           </div>
         </div>
+      </div>
+    </section>
+  );
+}
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-          {/* Prominent + Archive New Artifact card */}
-          <button
-            type="button"
-            onClick={() => setNewOpen(true)}
-            className="aspect-[4/3] border border-dashed border-separator bg-card/50 hover:border-foreground transition-colors p-6 flex flex-col items-center justify-center text-center gap-3 group"
-          >
-            <span className="w-10 h-10 border border-separator flex items-center justify-center group-hover:bg-accent group-hover:text-accent-foreground group-hover:border-accent transition-colors">
-              <Plus size={18} aria-hidden />
-            </span>
-            <span className="font-mono text-xs uppercase tracking-widest text-foreground">
-              + Archive New Artifact
-            </span>
-            <span className="text-xs text-muted-foreground max-w-[220px]">
-              Lock a code breakthrough, proof, essay, sound, or spark in IndexedDB.
-            </span>
-          </button>
+function EmptyManifesto({ onCreate }: { onCreate: () => void }) {
+  return (
+    <section className="grid min-h-[calc(100vh-4rem)] place-items-center px-6 py-24 text-center">
+      <div className="max-w-5xl">
+        <p className="font-mono text-[10px] uppercase tracking-[0.22em] text-muted-foreground">Your private creative memory</p>
+        <h1 className="mt-8 text-[clamp(3.5rem,10vw,9rem)] font-semibold leading-[0.88] tracking-[-0.07em]">
+          EVERY DEVOTION<br />IS ART.
+        </h1>
+        <button type="button" onClick={onCreate} className="mt-10 rounded-full bg-foreground px-6 py-3 text-sm font-medium text-background">
+          Drop Your First Piece
+        </button>
+        <p className="mt-5 text-sm text-muted-foreground">Private &amp; local-first in your browser. Share only what you choose.</p>
+      </div>
+    </section>
+  );
+}
 
-          {filteredNodes.map((artwork) => {
-            const hasVisual = (artwork as Artwork & { hasVisualCover?: boolean }).hasVisualCover !== false;
-            return (
-              <Link
-                key={artwork.id}
-                to={`/work/${artwork.id}`}
-                className="aspect-[4/3] block border border-separator overflow-hidden hover:border-foreground transition-colors group"
+export default function Index() {
+  const artworks = useArtworks();
+  const ready = useStoreReady();
+  const [filter, setFilter] = useState<WallFilter>("All");
+  const [composerOpen, setComposerOpen] = useState(false);
+  const visible = useMemo(
+    () => (filter === "All" ? artworks : artworks.filter((artwork) => wallCategory(artwork) === filter)),
+    [artworks, filter],
+  );
+
+  if (ready && artworks.length === 0) {
+    return (
+      <Layout hideFooter>
+        <EmptyManifesto onCreate={() => setComposerOpen(true)} />
+        <NewEntrySheet open={composerOpen} onOpenChange={setComposerOpen} />
+      </Layout>
+    );
+  }
+
+  return (
+    <Layout hideFooter>
+      <section className="mx-auto max-w-[1480px] px-5 pb-9 pt-12 sm:px-8 sm:pt-16 lg:px-12 lg:pt-20">
+        <div className="flex flex-col gap-8 lg:flex-row lg:items-end lg:justify-between">
+          <div>
+            <p className="text-sm font-medium text-foreground">Jordan Ribeiro</p>
+            <h1 className="mt-3 max-w-3xl text-[clamp(2rem,4.4vw,4.6rem)] font-medium leading-[1.02] tracking-[-0.055em]">
+              What you made, what you felt — somewhere it actually belongs.
+            </h1>
+          </div>
+          <div className="flex max-w-full gap-1 overflow-x-auto pb-1" aria-label="Filter wall">
+            {filters.map((item) => (
+              <button
+                key={item}
+                type="button"
+                onClick={() => setFilter(item)}
+                aria-pressed={filter === item}
+                className={`shrink-0 rounded-full px-3.5 py-2 text-xs transition-colors ${
+                  filter === item ? "bg-foreground text-background" : "text-muted-foreground hover:bg-white/[0.05] hover:text-foreground"
+                }`}
               >
-                {hasVisual ? (
-                  <div className="relative w-full h-full">
-                    <ArchiveNodeImage artwork={artwork} />
-                    <div className="absolute inset-x-0 bottom-0 bg-background/90 border-t border-separator p-3 flex items-center justify-between gap-2">
-                      <span className="text-xs font-medium uppercase tracking-wider truncate">
-                        {artwork.title}
-                      </span>
-                      <span className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground shrink-0">
-                        {artwork.eraLabel}
-                      </span>
-                    </div>
-                  </div>
-                ) : (
-                  <ArtifactSpecimenCard artwork={artwork} />
-                )}
-              </Link>
-            );
-          })}
+                {item}
+              </button>
+            ))}
+          </div>
         </div>
       </section>
 
-      <NewEntrySheet open={newOpen} onOpenChange={setNewOpen} />
+      <RevisitStrip pieces={artworks} />
+
+      <section className="mx-auto max-w-[1480px] px-5 pb-36 pt-8 sm:px-8 lg:px-12">
+        <div className="grid auto-rows-auto grid-cols-1 gap-x-5 gap-y-7 sm:grid-cols-2 lg:grid-cols-3">
+          {visible.map((artwork, index) => <WallCard key={artwork.id} artwork={artwork} index={index} />)}
+        </div>
+      </section>
+
+      <FloatingCaptureDock onAddPiece={() => setComposerOpen(true)} />
+      <NewEntrySheet open={composerOpen} onOpenChange={setComposerOpen} />
     </Layout>
   );
-};
-
-export default Index;
+}

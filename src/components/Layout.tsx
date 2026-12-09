@@ -9,6 +9,7 @@ interface LayoutProps {
   noPadding?: boolean;
   showEchelonFooter?: boolean;
   headerRevealMode?: boolean;
+  hideHeader?: boolean;
 }
 
 export function Layout({ 
@@ -17,11 +18,12 @@ export function Layout({
   noPadding = false,
   showEchelonFooter = false,
   headerRevealMode = false,
+  hideHeader = false,
 }: LayoutProps) {
   const { piece } = useAudioQueue();
   return (
     <div className={`min-h-screen flex flex-col ${piece ? "pb-24" : ""}`}>
-      <Header revealMode={headerRevealMode} />
+      {!hideHeader && <Header revealMode={headerRevealMode} />}
       <main className="flex-1">
         {children}
       </main>
