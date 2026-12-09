@@ -217,6 +217,7 @@ export function AwaitingReflectionIndex({ items }: AwaitingReflectionIndexProps)
             <div key={activeItem.id} className="space-y-3 animate-fade-in">
               <div className="ara-media-frame w-full aspect-[16/10]" data-cursor="preview">
                 {activeCoverUrl ? (
+                  <img
                     src={activeCoverUrl}
                     alt=""
                     className="w-full h-full object-cover"
