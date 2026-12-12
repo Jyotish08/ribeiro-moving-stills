@@ -2,14 +2,6 @@
 @tailwind components;
 @tailwind utilities;
 
-@media (pointer: fine) {
-  html:not(.logs-route) *,
-  html:not(.logs-route) *::before,
-  html:not(.logs-route) *::after {
-    cursor: none !important;
-  }
-}
-
 html.logs-route,
 html.logs-route body {
   background-color: #ffffff !important;
@@ -18,108 +10,118 @@ html.logs-route body {
 
 @layer base {
   :root {
-    /* Light Paper Mode (isolated fallback when PAPER toggle is active) */
-    --background: 48 25% 95%;
-    --foreground: 60 3% 7%;
-    --card: 40 23% 92%;
-    --card-foreground: 60 3% 7%;
-    --popover: 40 23% 92%;
-    --popover-foreground: 60 3% 7%;
-    --primary: 60 3% 7%;
-    --primary-foreground: 48 25% 95%;
-    --secondary: 40 23% 92%;
-    --secondary-foreground: 60 3% 7%;
-    --muted: 40 16% 89%;
-    --muted-foreground: 60 3% 40%;
-    --accent: 246 80% 56%;
-    --accent-foreground: 0 0% 100%;
-    --destructive: 358 80% 48%;
-    --destructive-foreground: 0 0% 100%;
-    --border: 45 11% 86%;
-    --input: 45 11% 86%;
-    --ring: 246 80% 56%;
-    --radius: 0rem;
+    /* Light Paper Mode (isolated fallback when Paper toggle is active) */
+    --ara-canvas: #F5F3EE;
+    --ara-surface: #ECE9E2;
+    --ara-surface-hover: #E3DFD6;
+    --ara-ink: #171614;
+    --ara-ink-secondary: #5C5952;
+    --ara-ink-muted: #848077;
+    --ara-hairline: rgba(23, 22, 20, 0.1);
+    --ara-hairline-hi: rgba(23, 22, 20, 0.24);
+    --ara-recording: #C85A3F;
 
-    --hover-bg: 40 23% 92%;
-    --separator: 45 11% 86%;
+    --background: 42 25% 95%;
+    --foreground: 40 8% 9%;
+    --card: 42 21% 91%;
+    --card-foreground: 40 8% 9%;
+    --popover: 42 21% 91%;
+    --popover-foreground: 40 8% 9%;
+    --primary: 40 8% 9%;
+    --primary-foreground: 42 25% 95%;
+    --secondary: 42 21% 91%;
+    --secondary-foreground: 40 8% 9%;
+    --muted: 40 16% 87%;
+    --muted-foreground: 41 6% 35%;
+    --accent: 40 8% 9%;
+    --accent-foreground: 42 25% 95%;
+    --destructive: 12 56% 48%;
+    --destructive-foreground: 42 25% 95%;
+    --border: 40 10% 84%;
+    --input: 40 10% 84%;
+    --ring: 40 8% 9%;
+    --radius: 0.375rem;
 
-    --sidebar-background: 48 25% 95%;
-    --sidebar-foreground: 60 3% 7%;
-    --sidebar-primary: 246 80% 56%;
-    --sidebar-primary-foreground: 0 0% 100%;
-    --sidebar-accent: 40 23% 92%;
-    --sidebar-accent-foreground: 60 3% 7%;
-    --sidebar-border: 45 11% 86%;
-    --sidebar-ring: 246 80% 56%;
+    --hover-bg: 42 21% 91%;
+    --separator: 40 10% 84%;
+
+    --sidebar-background: 42 25% 95%;
+    --sidebar-foreground: 40 8% 9%;
+    --sidebar-primary: 40 8% 9%;
+    --sidebar-primary-foreground: 42 25% 95%;
+    --sidebar-accent: 42 21% 91%;
+    --sidebar-accent-foreground: 40 8% 9%;
+    --sidebar-border: 40 10% 84%;
+    --sidebar-ring: 40 8% 9%;
   }
 
   .dark {
-    /* ARA Committed Dark Palette — Ultraviolet Graphite */
-    --ara-canvas: #0D0E12;
-    --ara-surface: #16181D;
-    --ara-ink: #EDEEF0;
-    --ara-ink-muted: #868A93;
-    --ara-hairline: #34373F;
-    --ara-hairline-hi: rgba(237, 238, 240, 0.18);
-    --ara-accent: #7B6CFF;
-    --ara-accent-hover: #8F82FF;
-    --ara-danger: #FF5A5F;
-    --ara-scrim: linear-gradient(to top, rgba(13, 14, 18, 0.72), rgba(13, 14, 18, 0));
+    /* ARA Warm Obsidian Palette */
+    --ara-canvas: #0A0A09;
+    --ara-surface: #131311;
+    --ara-surface-hover: #1A1A17;
+    --ara-ink: #ECEAE4;
+    --ara-ink-secondary: #A3A098;
+    --ara-ink-muted: #6E6B64;
+    --ara-hairline: rgba(236, 234, 228, 0.08);
+    --ara-hairline-hi: rgba(236, 234, 228, 0.22);
+    --ara-recording: #C85A3F;
+    --ara-scrim: linear-gradient(to top, rgba(10, 10, 9, 0.78), rgba(10, 10, 9, 0));
 
-    --background: 228 16% 6%;
-    --foreground: 220 9% 94%;
+    --background: 60 5% 4%;
+    --foreground: 45 16% 91%;
 
-    --card: 223 14% 10%;
-    --card-foreground: 220 9% 94%;
+    --card: 60 5% 7%;
+    --card-foreground: 45 16% 91%;
 
-    --popover: 223 14% 10%;
-    --popover-foreground: 220 9% 94%;
+    --popover: 60 5% 7%;
+    --popover-foreground: 45 16% 91%;
 
-    --primary: 220 9% 94%;
-    --primary-foreground: 228 16% 6%;
+    --primary: 45 16% 91%;
+    --primary-foreground: 60 5% 4%;
 
-    --secondary: 223 14% 10%;
-    --secondary-foreground: 220 9% 94%;
+    --secondary: 60 5% 10%;
+    --secondary-foreground: 45 16% 91%;
 
-    --muted: 223 14% 10%;
-    --muted-foreground: 222 6% 55%;
+    --muted: 60 5% 10%;
+    --muted-foreground: 42 5% 62%;
 
-    --accent: 246 100% 71%;
-    --accent-foreground: 228 16% 6%;
+    --accent: 45 16% 91%;
+    --accent-foreground: 60 5% 4%;
 
-    --destructive: 358 100% 68%;
-    --destructive-foreground: 228 16% 6%;
+    --destructive: 12 56% 52%;
+    --destructive-foreground: 45 16% 91%;
 
-    --border: 224 10% 22.5%;
-    --input: 224 10% 22.5%;
-    --ring: 246 100% 71%;
+    --border: 45 10% 15%;
+    --input: 45 10% 15%;
+    --ring: 45 16% 91%;
 
-    --hover-bg: 223 14% 10%;
-    --separator: 224 10% 22.5%;
+    --hover-bg: 60 5% 10%;
+    --separator: 45 10% 15%;
 
-    --sidebar-background: 228 16% 6%;
-    --sidebar-foreground: 220 9% 94%;
-    --sidebar-primary: 246 100% 71%;
-    --sidebar-primary-foreground: 228 16% 6%;
-    --sidebar-accent: 223 14% 10%;
-    --sidebar-accent-foreground: 220 9% 94%;
-    --sidebar-border: 224 10% 22.5%;
-    --sidebar-ring: 246 100% 71%;
+    --sidebar-background: 60 5% 4%;
+    --sidebar-foreground: 45 16% 91%;
+    --sidebar-primary: 45 16% 91%;
+    --sidebar-primary-foreground: 60 5% 4%;
+    --sidebar-accent: 60 5% 7%;
+    --sidebar-accent-foreground: 45 16% 91%;
+    --sidebar-border: 45 10% 15%;
+    --sidebar-ring: 45 16% 91%;
   }
 
   .dark ::selection {
-    background: #7B6CFF;
-    color: #0D0E12;
+    background: #ECEAE4;
+    color: #0A0A09;
   }
 
   .dark :focus-visible {
-    outline: 2px solid #7B6CFF;
+    outline: 1.5px solid rgba(236, 234, 228, 0.72);
     outline-offset: 3px;
   }
 
   .dark {
     scrollbar-width: thin;
-    scrollbar-color: #34373F #0D0E12;
+    scrollbar-color: rgba(236, 234, 228, 0.16) #0A0A09;
   }
 
   .dark ::-webkit-scrollbar {
@@ -128,19 +130,20 @@ html.logs-route body {
   }
 
   .dark ::-webkit-scrollbar-track {
-    background: #0D0E12;
+    background: #0A0A09;
   }
 
   .dark ::-webkit-scrollbar-thumb {
-    background: #34373F;
+    background: rgba(236, 234, 228, 0.16);
+    border-radius: 999px;
   }
 
   .dark ::-webkit-scrollbar-thumb:hover {
-    background: #868A93;
+    background: rgba(236, 234, 228, 0.32);
   }
 
   * {
-    @apply border-border;
+    border-color: var(--ara-hairline);
   }
 
   html {
@@ -149,41 +152,76 @@ html.logs-route body {
 
   body {
     @apply bg-background text-foreground antialiased;
-    font-family: 'Inter', sans-serif;
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
   }
 
   h1, h2, h3, h4, h5, h6 {
-    font-family: 'Syne', sans-serif;
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    letter-spacing: -0.03em;
   }
+}
+
+/* Tactile CSS SVG matte-grain overlay (scoped strictly away from /logs) */
+html:not(.logs-route) body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  pointer-events: none;
+  opacity: 0.025;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  background-repeat: repeat;
+  background-size: 180px 180px;
 }
 
 @layer components {
   .container-wide {
-    @apply mx-auto px-6 md:px-12 lg:px-20 xl:px-32;
-    max-width: 1600px;
+    @apply mx-auto px-6 md:px-12 lg:px-20 xl:px-28;
+    max-width: 1440px;
   }
 
   .text-display {
-    @apply text-5xl md:text-7xl lg:text-8xl xl:text-9xl font-bold tracking-tight;
-    font-family: 'Syne', sans-serif;
+    @apply text-4xl sm:text-6xl lg:text-7xl font-semibold;
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    letter-spacing: -0.03em;
+    line-height: 1.02;
   }
 
   .text-headline {
-    @apply text-3xl md:text-4xl lg:text-5xl font-bold tracking-tight;
-    font-family: 'Syne', sans-serif;
+    @apply text-2xl md:text-3xl lg:text-4xl font-medium;
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    letter-spacing: -0.03em;
+    line-height: 1.12;
   }
 
   .text-label {
-    @apply text-xs md:text-sm uppercase tracking-widest text-muted-foreground;
-    font-family: 'Inter', sans-serif;
+    @apply text-xs text-muted-foreground;
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  }
+
+  .font-mono-meta {
+    font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .ara-hairline-b {
+    border-bottom: 1px solid var(--ara-hairline);
+  }
+
+  .ara-hairline-t {
+    border-top: 1px solid var(--ara-hairline);
+  }
+
+  .ara-hairline-box {
+    border: 1px solid var(--ara-hairline);
   }
 
   .hover-highlight {
-    @apply transition-colors duration-300;
+    transition: color 150ms cubic-bezier(0.16, 1, 0.3, 1);
   }
 
   .hover-highlight:hover {
-    color: hsl(var(--accent));
+    color: var(--ara-ink);
   }
 
   .link-underline {
@@ -192,7 +230,8 @@ html.logs-route body {
 
   .link-underline::after {
     content: '';
-    @apply absolute bottom-0 left-0 w-full h-px bg-current origin-left scale-x-0 transition-transform duration-300;
+    @apply absolute bottom-0 left-0 w-full h-px bg-current origin-left scale-x-0;
+    transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1);
   }
 
   .link-underline:hover::after {
@@ -204,17 +243,17 @@ html.logs-route body {
   }
 
   .image-reveal img {
-    @apply transition-transform duration-700 ease-out;
+    transition: transform 320ms cubic-bezier(0.22, 1, 0.36, 1);
   }
 
   .image-reveal:hover img {
-    @apply scale-105;
+    transform: scale(1.015);
   }
 
   .ara-media-frame {
     position: relative;
     overflow: hidden;
-    background-color: hsl(var(--background));
+    background-color: var(--ara-surface);
   }
 
   .ara-media-frame::after {
@@ -222,31 +261,27 @@ html.logs-route body {
     position: absolute;
     inset: 0;
     pointer-events: none;
-    box-shadow: inset 0 0 0 1px hsl(var(--border));
-    transition: box-shadow 200ms ease;
+    box-shadow: inset 0 0 0 1px var(--ara-hairline);
+    transition: box-shadow 260ms cubic-bezier(0.22, 1, 0.36, 1);
   }
 
   .group:hover .ara-media-frame::after,
   .ara-media-frame:hover::after {
-    box-shadow: inset 0 0 0 1px var(--ara-hairline-hi, rgba(237, 238, 240, 0.18));
+    box-shadow: inset 0 0 0 1px var(--ara-hairline-hi);
   }
 }
 
 @layer utilities {
   .animate-fade-in {
-    animation: fade-in 0.6s ease-out forwards;
+    animation: fade-in 260ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
   }
 
   .animate-fade-in-up {
-    animation: fade-in-up 0.6s ease-out forwards;
+    animation: fade-in-up 280ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
   }
 
-  .animate-slide-in-right {
-    animation: slide-in-right 0.5s ease-out forwards;
-  }
-
-  .animate-marquee {
-    animation: marquee 30s linear infinite;
+  .animate-overlay-enter {
+    animation: overlay-enter 240ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
   }
 
   @keyframes fade-in {
@@ -261,7 +296,7 @@ html.logs-route body {
   @keyframes fade-in-up {
     from {
       opacity: 0;
-      transform: translateY(20px);
+      transform: translateY(4px);
     }
     to {
       opacity: 1;
@@ -269,32 +304,22 @@ html.logs-route body {
     }
   }
 
-  @keyframes slide-in-right {
+  @keyframes overlay-enter {
     from {
       opacity: 0;
-      transform: translateX(20px);
+      transform: translateY(4px);
     }
     to {
       opacity: 1;
-      transform: translateX(0);
-    }
-  }
-
-  @keyframes marquee {
-    from {
-      transform: translateX(0);
-    }
-    to {
-      transform: translateX(-50%);
+      transform: translateY(0);
     }
   }
 }
 
 .ara-wordmark {
-  font-family: 'Plus Jakarta Sans', sans-serif;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.18em;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-weight: 600;
+  letter-spacing: -0.02em;
 }
 
 @media (prefers-reduced-motion: reduce) {
