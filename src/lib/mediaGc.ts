@@ -1,4 +1,4 @@
-import type { Artwork, RevisitMemo, VoicePin } from "@/data/artworks";
+import type { Artwork, RevisitMemo, StoryBlock, VoicePin } from "@/data/artworks";
 import {
   idbDeleteMediaBatch,
   idbGet,
@@ -22,6 +22,7 @@ interface StateLike {
   revisits?: Record<string, RevisitMemo[]>;
   resurfaces?: Record<string, unknown>;
   pins?: Record<string, VoicePin[]>;
+  stories?: Record<string, StoryBlock[]>;
 }
 
 interface RoomLike {
@@ -34,7 +35,17 @@ function addIfMediaRef(set: Set<string>, value: string | null | undefined): void
   }
 }
 
-/** Collect every SHA-256 hash referenced by stored artworks, memos, revisits, pins, and rooms. */
+function collectStoryBlockRefs(refs: Set<string>, blocks: StoryBlock[] | undefined): void {
+  for (const b of blocks ?? []) {
+    if (b.type === "media-stack" || b.type === "media-strip") {
+      for (const item of b.items) addIfMediaRef(refs, item.src);
+    } else if (b.type === "audio") {
+      addIfMediaRef(refs, b.audioUrl);
+    }
+  }
+}
+
+/** Collect every SHA-256 hash referenced by stored artworks, memos, revisits, pins, stories, and rooms. */
 export function collectReferencedMediaHashes(
   storedState: StateLike | null | undefined,
   rooms: RoomLike[] | null | undefined,
@@ -53,6 +64,7 @@ export function collectReferencedMediaHashes(
     addIfMediaRef(refs, entry.audioUrl);
     for (const r of entry.revisitMemos ?? []) addIfMediaRef(refs, r.audioUrl);
     for (const p of entry.voicePins ?? []) addIfMediaRef(refs, p.audioUrl);
+    collectStoryBlockRefs(refs, entry.storyBlocks);
   }
 
   for (const memo of Object.values(storedState?.memos ?? {})) {
@@ -65,6 +77,10 @@ export function collectReferencedMediaHashes(
 
   for (const list of Object.values(storedState?.pins ?? {})) {
     for (const p of list ?? []) addIfMediaRef(refs, p?.audioUrl);
+  }
+
+  for (const blocks of Object.values(storedState?.stories ?? {})) {
+    collectStoryBlockRefs(refs, blocks);
   }
 
   for (const room of rooms ?? []) {
@@ -133,6 +149,43 @@ async function externalizeUrl(
   } catch {
     return { url, migrated: false, failed: true };
   }
+}
+
+async function externalizeStoryBlocks(
+  blocks: StoryBlock[] | undefined,
+): Promise<{ blocks: StoryBlock[] | undefined; changed: boolean; allSucceeded: boolean }> {
+  if (!blocks?.length) return { blocks, changed: false, allSucceeded: true };
+  let changed = false;
+  let allSucceeded = true;
+  const next = await Promise.all(
+    blocks.map(async (b) => {
+      if (b.type === "media-stack" || b.type === "media-strip") {
+        const items = await Promise.all(
+          b.items.map(async (item) => {
+            if (!item.src.startsWith("data:")) return item;
+            const res = await externalizeUrl(item.src, "image/jpeg");
+            if (res.failed) allSucceeded = false;
+            if (res.migrated) {
+              changed = true;
+              return { ...item, src: res.url };
+            }
+            return item;
+          }),
+        );
+        return { ...b, items };
+      }
+      if (b.type === "audio" && b.audioUrl.startsWith("data:")) {
+        const res = await externalizeUrl(b.audioUrl, "audio/webm");
+        if (res.failed) allSucceeded = false;
+        if (res.migrated) {
+          changed = true;
+          return { ...b, audioUrl: res.url };
+        }
+      }
+      return b;
+    }),
+  );
+  return { blocks: next, changed, allSucceeded };
 }
 
 /** Extract inline base64 data: URLs from a StoredState object into the "media" IDB store. */
@@ -227,6 +280,10 @@ export async function externalizeStateDataUrls<T extends StateLike>(
         );
       }
 
+      const storyRes = await externalizeStoryBlocks(entry.storyBlocks);
+      if (!storyRes.allSucceeded) allSucceeded = false;
+      if (storyRes.changed) entryChanged = true;
+
       if (entryChanged) {
         changed = true;
         return {
@@ -235,6 +292,7 @@ export async function externalizeStateDataUrls<T extends StateLike>(
           audioUrl,
           ...(revisitMemos ? { revisitMemos } : {}),
           ...(voicePins ? { voicePins } : {}),
+          ...(storyRes.blocks ? { storyBlocks: storyRes.blocks } : {}),
         };
       }
       return entry;
@@ -290,6 +348,17 @@ export async function externalizeStateDataUrls<T extends StateLike>(
     }
   }
 
+  let stories: Record<string, StoryBlock[]> | undefined;
+  if (state.stories) {
+    stories = {};
+    for (const [id, blocks] of Object.entries(state.stories)) {
+      const res = await externalizeStoryBlocks(blocks);
+      if (!res.allSucceeded) allSucceeded = false;
+      if (res.changed) changed = true;
+      stories[id] = res.blocks ?? blocks;
+    }
+  }
+
   if (!changed) {
     return { state, changed: false, allSucceeded };
   }
@@ -301,6 +370,7 @@ export async function externalizeStateDataUrls<T extends StateLike>(
       memos,
       revisits,
       ...(pins ? { pins } : {}),
+      ...(stories ? { stories } : {}),
     },
     changed: true,
     allSucceeded,

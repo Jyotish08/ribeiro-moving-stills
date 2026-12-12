@@ -129,7 +129,7 @@ export const seedLogs: LogEntry[] = [
             src: "/video/tidal-memory.mp4",
             poster: fluidArt,
             alt: "Looping clip of turquoise and magenta paint drifting like a tide",
-            caption: "03 — Tidal Memory, 6s seamless loop with interactive scrubbing.",
+            caption: "03 — Tidal Memory, 6s continuous loop with interactive scrubbing.",
             autoplayLoop: true,
           },
           {

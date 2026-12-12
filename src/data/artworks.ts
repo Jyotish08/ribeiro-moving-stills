@@ -50,6 +50,10 @@ export interface RevisitMemo {
   recordedAt: string;
   /** e.g. "Listening back — 24 Nov 2026". */
   label?: string;
+  /** Optional written reflection beside the voice take. */
+  note?: string;
+  /** Downsampled 60-point amplitude envelope for waveform playback. */
+  waveformPeaks?: number[];
 }
 
 /** How the piece was made. All fields optional. */
@@ -60,6 +64,8 @@ export interface AiRecipe {
   prompt?: string;
   /** Workflow notes. */
   tools?: string;
+  /** Optional freeform process note. */
+  notes?: string;
 }
 
 /** A spatial voice note pinned to a coordinate on an artwork's image or screenshot. */
@@ -71,6 +77,35 @@ export interface VoicePin {
   durationSec: number;
   label?: string;
 }
+
+export interface StoryMediaItem {
+  id: string;
+  src: string;
+  alt?: string;
+  caption?: string;
+  portalUrl?: string;
+}
+
+export type StoryBlock =
+  | { id: string; type: "prose"; text: string }
+  | { id: string; type: "media-stack"; items: StoryMediaItem[] }
+  | { id: string; type: "media-strip"; items: StoryMediaItem[] }
+  | {
+      id: string;
+      type: "link-pill";
+      url: string;
+      title: string;
+      domain: string;
+      platform?: "youtube" | "github" | "instagram" | "linkedin" | "x" | "web";
+    }
+  | {
+      id: string;
+      type: "audio";
+      audioUrl: string;
+      durationSec: number;
+      waveformPeaks?: number[];
+      label?: string;
+    };
 
 export interface Artwork {
   id: string;
@@ -85,6 +120,10 @@ export interface Artwork {
   /** The personal "chapter" the piece belongs to. */
   eraLabel: string;
   medium: Medium;
+  /** Optional domain classification for studio filtering. */
+  domain?: string;
+  /** Explicit false when piece has no visual cover and renders as a typographic card. */
+  hasVisualCover?: boolean;
   /** One word for how it felt to make. */
   emotionTag: string;
   /** Short raw quote/context from the moment of making. */
@@ -92,6 +131,8 @@ export interface Artwork {
   /** Voice memo file, or null when none exists. */
   audioUrl: string | null;
   audioMeta: AudioMeta;
+  /** Downsampled 60-point amplitude peaks saved with browser voice recordings. */
+  waveformPeaks?: number[];
   mediaPreview: MediaPreview;
   /** Tools/process, e.g. prompts, apps, paints. */
   tools?: string[];
@@ -111,6 +152,8 @@ export interface Artwork {
   voicePins?: VoicePin[];
   /** When true, opens in Blind Reveal mode by default. */
   blindRevealDefault?: boolean;
+  /** Editorial Story Mode blocks paired with this piece. */
+  storyBlocks?: StoryBlock[];
 }
 
 export const artworks: Artwork[] = [
@@ -173,7 +216,7 @@ export const artworks: Artwork[] = [
     tools: ["Image-to-video model", "6s loop", "Source: own 2024 fluid painting"],
     aiRecipe: {
       model: "Image-to-video model, 6s loop",
-      prompt: "paint pulling back like a tide from the shore, slow, seamless loop, motion strength 4",
+      prompt: "paint pulling back like a tide from the shore, slow, continuous loop, motion strength 4",
       tools: "Source frame is my own 2024 fluid painting. Trimmed and cross-faded the loop by hand.",
     },
   },
@@ -215,7 +258,7 @@ export const artworks: Artwork[] = [
     medium: "web-ui",
     emotionTag: "Hyped",
     initialDriveNote:
-      "Finally built it — a moodboard that feels like a tiny operating system. The toggles actually work!",
+      "Finally built it — a moodboard that feels like a tiny operating system. The toggles actually work.",
     audioUrl: "/audio/moodboard-os.mp3",
     audioMeta: {
       durationSeconds: 21,

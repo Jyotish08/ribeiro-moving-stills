@@ -1,4 +1,4 @@
-import type { Artwork, MediaPreview, RevisitMemo, VoicePin } from "@/data/artworks";
+import type { Artwork, MediaPreview, RevisitMemo, StoryBlock, VoicePin } from "@/data/artworks";
 import { resolveRoomArtworks, type Room } from "@/data/rooms";
 import { slugify } from "@/data/artworkStore";
 import { resolveMediaBlob, validateMediaMagicBytes } from "./media";
@@ -51,6 +51,7 @@ export function sanitizeArtworkForShowcase(
     audioUrl: string | null;
     revisitUrls?: Record<string, string>;
     pinUrls?: Record<string, string>;
+    storyBlocks?: StoryBlock[];
     externalVideoUrl?: string;
     blindReveal?: boolean;
   },
@@ -87,12 +88,15 @@ export function sanitizeArtworkForShowcase(
     audioUrl: resolved.pinUrls?.[p.id] ?? p.audioUrl,
   }));
 
+  const storyBlocks = resolved.storyBlocks ?? artwork.storyBlocks;
+
   const sanitized: Artwork = {
     ...artwork,
     mediaPreview,
     audioUrl: resolved.audioUrl,
     ...(revisitMemos ? { revisitMemos } : {}),
     ...(voicePins ? { voicePins } : {}),
+    ...(storyBlocks ? { storyBlocks } : {}),
     ...(resolved.blindReveal !== undefined ? { blindRevealDefault: resolved.blindReveal } : {}),
   };
 
@@ -207,11 +211,32 @@ export async function publishArtwork(
     }
   }
 
+  let storyBlocks: StoryBlock[] | undefined;
+  if (artwork.storyBlocks?.length) {
+    storyBlocks = [];
+    for (const block of artwork.storyBlocks) {
+      if (block.type === "media-stack" || block.type === "media-strip") {
+        const items = [];
+        for (const item of block.items) {
+          const uploadedSrc = await uploadShowcaseAsset(userId, artwork.id, `story-${item.id}`, item.src, "image");
+          items.push({ ...item, src: uploadedSrc });
+        }
+        storyBlocks.push({ ...block, items });
+      } else if (block.type === "audio") {
+        const uploadedAudio = await uploadShowcaseAsset(userId, artwork.id, `story-audio-${block.id}`, block.audioUrl, "audio");
+        storyBlocks.push({ ...block, audioUrl: uploadedAudio });
+      } else {
+        storyBlocks.push(block);
+      }
+    }
+  }
+
   const payload = sanitizeArtworkForShowcase(artwork, {
     coverUrl,
     audioUrl,
     revisitUrls,
     pinUrls,
+    storyBlocks,
     externalVideoUrl: options.externalVideoUrl,
     blindReveal: options.blindReveal,
   });
@@ -271,6 +296,18 @@ export async function fetchPublicArtwork(slug: string): Promise<PublishedArtwork
     .maybeSingle();
   if (error || !data) return null;
   return data as PublishedArtworkRecord;
+}
+
+export async function fetchPublicArtworksList(): Promise<PublishedArtworkRecord[]> {
+  if (!supabase) return [];
+  const { data, error } = await supabase
+    .from("published_artworks")
+    .select("id, slug, payload_json, is_public, blind_reveal, published_at")
+    .eq("is_public", true)
+    .order("published_at", { ascending: false })
+    .limit(48);
+  if (error || !data) return [];
+  return data as PublishedArtworkRecord[];
 }
 
 export async function publishRoom(room: Room, allArtworks: Artwork[]): Promise<PublishedRoomRecord> {

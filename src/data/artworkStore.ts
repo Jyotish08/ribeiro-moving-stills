@@ -5,7 +5,15 @@ import watercolorFlora from "@/assets/watercolor-flora.jpg";
 import synthwavePalm from "@/assets/synthwave-palm.jpg";
 import holographicBust from "@/assets/holographic-bust.jpg";
 import forestDeer from "@/assets/forest-deer.jpg";
-import { artworks as seedArtworks, formatArtworkDate, type Artwork, type AudioMeta, type RevisitMemo, type VoicePin } from "./artworks";
+import {
+  artworks as seedArtworks,
+  formatArtworkDate,
+  type Artwork,
+  type AudioMeta,
+  type RevisitMemo,
+  type StoryBlock,
+  type VoicePin,
+} from "./artworks";
 import { nextResurfaceStep } from "./resurface";
 import {
   idbDelete,
@@ -58,6 +66,7 @@ export interface VoiceMemo {
   audioUrl: string;
   audioMeta: AudioMeta;
   sealedUntil?: string;
+  waveformPeaks?: number[];
 }
 
 export interface ResurfaceState {
@@ -76,6 +85,10 @@ export interface StoredState {
   resurfaces?: Record<string, ResurfaceState>;
   /** Spatial voice pins recorded on artwork media, keyed by artwork id. */
   pins?: Record<string, VoicePin[]>;
+  /** Editorial story blocks added/edited per artwork id. */
+  stories?: Record<string, StoryBlock[]>;
+  /** Seed artwork IDs explicitly removed by the user in this browser. */
+  deletedSeedIds?: string[];
 }
 
 export const EMPTY_STATE: StoredState = { entries: [], memos: {}, revisits: {} };
@@ -94,6 +107,12 @@ export function normalizeState(raw: Partial<StoredState> | null | undefined): St
   if (raw.pins && typeof raw.pins === "object" && Object.keys(raw.pins).length > 0) {
     base.pins = raw.pins;
   }
+  if (raw.stories && typeof raw.stories === "object" && Object.keys(raw.stories).length > 0) {
+    base.stories = raw.stories;
+  }
+  if (Array.isArray(raw.deletedSeedIds) && raw.deletedSeedIds.length > 0) {
+    base.deletedSeedIds = raw.deletedSeedIds;
+  }
   return base;
 }
 
@@ -106,6 +125,7 @@ function unionRevisits(a: RevisitMemo[] = [], b: RevisitMemo[] = []): RevisitMem
 
 /** Pure merge: creator entries before seed pieces, browser memos + revisits applied, newest first. */
 export function mergeArtworks(seed: Artwork[], state: StoredState): Artwork[] {
+  const deletedSeeds = new Set(state.deletedSeedIds ?? []);
   const apply = (a: Artwork): Artwork => {
     const memo = state.memos[a.id];
     const resurface = state.resurfaces?.[a.id];
@@ -117,6 +137,7 @@ export function mergeArtworks(seed: Artwork[], state: StoredState): Artwork[] {
     const voicePins = storedPins?.length
       ? [...(a.voicePins ?? []), ...storedPins.filter((p) => !(a.voicePins ?? []).some((ap) => ap.id === p.id))]
       : a.voicePins;
+    const storyBlocks = state.stories?.[a.id] ?? a.storyBlocks;
     return {
       ...a,
       mediaPreview,
@@ -125,6 +146,7 @@ export function mergeArtworks(seed: Artwork[], state: StoredState): Artwork[] {
             audioUrl: memo.audioUrl,
             audioMeta: memo.audioMeta,
             ...(memo.sealedUntil ? { sealedUntil: memo.sealedUntil } : {}),
+            ...(memo.waveformPeaks ? { waveformPeaks: memo.waveformPeaks } : {}),
           }
         : {}),
       ...(revisitMemos.length ? { revisitMemos } : {}),
@@ -132,9 +154,11 @@ export function mergeArtworks(seed: Artwork[], state: StoredState): Artwork[] {
         ? { lastResurfacedAt: resurface.lastResurfacedAt, resurfaceStep: resurface.resurfaceStep }
         : {}),
       ...(voicePins?.length ? { voicePins } : {}),
+      ...(storyBlocks?.length ? { storyBlocks } : {}),
     };
   };
-  const all = [...state.entries, ...seed].map(apply);
+  const visibleSeed = seed.filter((s) => !deletedSeeds.has(s.id));
+  const all = [...state.entries, ...visibleSeed].map(apply);
   // Stable sort keeps newer-added creator entries ahead of anything on the same day.
   return all.sort((a, b) => b.dateCreated.localeCompare(a.dateCreated));
 }
@@ -145,7 +169,9 @@ export function hasLocalChanges(state: StoredState): boolean {
     Object.keys(state.memos).length > 0 ||
     Object.values(state.revisits).some((r) => r.length > 0) ||
     Object.keys(state.resurfaces ?? {}).length > 0 ||
-    Object.values(state.pins ?? {}).some((p) => p.length > 0)
+    Object.values(state.pins ?? {}).some((p) => p.length > 0) ||
+    Object.keys(state.stories ?? {}).length > 0 ||
+    (state.deletedSeedIds?.length ?? 0) > 0
   );
 }
 
@@ -163,6 +189,11 @@ export function slugify(title: string): string {
 export function todayISODate(now = new Date()): string {
   const p = (n: number) => String(n).padStart(2, "0");
   return `${now.getFullYear()}-${p(now.getMonth() + 1)}-${p(now.getDate())}`;
+}
+
+/** Current Month YYYY chapter label, e.g. "December 2026". */
+export function currentMonthEra(now = new Date()): string {
+  return now.toLocaleDateString("en-US", { month: "long", year: "numeric" });
 }
 
 // ---------- pure rules for memos ----------
@@ -301,6 +332,11 @@ export function mergeImported(current: StoredState, incoming: StoredState): { st
     }
   }
 
+  let stories: Record<string, StoryBlock[]> | undefined;
+  if (current.stories || incoming.stories) {
+    stories = { ...(incoming.stories ?? {}), ...(current.stories ?? {}) };
+  }
+
   return {
     state: {
       entries: [...newEntries, ...current.entries],
@@ -308,6 +344,8 @@ export function mergeImported(current: StoredState, incoming: StoredState): { st
       revisits,
       ...(resurfaces && Object.keys(resurfaces).length > 0 ? { resurfaces } : {}),
       ...(pins && Object.keys(pins).length > 0 ? { pins } : {}),
+      ...(stories && Object.keys(stories).length > 0 ? { stories } : {}),
+      ...(current.deletedSeedIds?.length ? { deletedSeedIds: current.deletedSeedIds } : {}),
     },
     added: {
       entries: newEntries.length,
@@ -459,7 +497,7 @@ export async function addArtwork(input: NewArtworkInput): Promise<Artwork> {
     }
     const title = input.title.trim() || "Untitled Spark";
     const base = slugify(title);
-    const taken = new Set(latestMerged.map((a) => a.id));
+    const taken = new Set([...latestMerged.map((a) => a.id), ...seedArtworks.map((a) => a.id)]);
     let id = base;
     for (let n = 2; taken.has(id); n++) id = `${base}-${n}`;
     const artwork: Artwork = { ...input, title, id, dateCreated: input.dateCreated ?? todayISODate() };
@@ -478,7 +516,7 @@ export async function attachVoiceMemo(artworkId: string, memo: VoiceMemo) {
 
 export async function addRevisitMemo(
   artworkId: string,
-  take: { audioUrl: string; durationSeconds: number; recordedAt: string },
+  take: { audioUrl: string; durationSeconds: number; recordedAt: string; note?: string; waveformPeaks?: number[] },
 ): Promise<RevisitMemo> {
   return mutateState((latest, latestMerged) => {
     if (!latestMerged.some((a) => a.id === artworkId)) {
@@ -490,9 +528,75 @@ export async function addRevisitMemo(
       durationSec: take.durationSeconds,
       recordedAt: take.recordedAt,
       label: revisitLabel(take.recordedAt),
+      ...(take.note?.trim() ? { note: take.note.trim() } : {}),
+      ...(take.waveformPeaks?.length ? { waveformPeaks: take.waveformPeaks } : {}),
     };
     return { next: withRevisitMemo(latest, artworkId, revisit), result: revisit };
   });
+}
+
+/** Save Editorial Story Mode blocks for any artwork. */
+export async function updateArtworkStory(artworkId: string, storyBlocks: StoryBlock[]): Promise<void> {
+  return mutateState((latest, latestMerged) => {
+    if (!latestMerged.some((a) => a.id === artworkId)) {
+      throw new Error("This piece no longer exists.");
+    }
+    const isCreatorEntry = latest.entries.some((e) => e.id === artworkId);
+    if (isCreatorEntry) {
+      const entries = latest.entries.map((e) =>
+        e.id === artworkId ? { ...e, storyBlocks } : e,
+      );
+      const nextStories = { ...(latest.stories ?? {}) };
+      delete nextStories[artworkId];
+      return {
+        next: {
+          ...latest,
+          entries,
+          ...(Object.keys(nextStories).length > 0 ? { stories: nextStories } : { stories: undefined }),
+        },
+        result: undefined,
+      };
+    }
+    const stories = { ...(latest.stories ?? {}), [artworkId]: storyBlocks };
+    return { next: { ...latest, stories }, result: undefined };
+  });
+}
+
+/** Remove an artwork from the local studio. */
+export async function deleteArtwork(artworkId: string): Promise<void> {
+  await mutateState((latest) => {
+    const isSeed = seedArtworks.some((s) => s.id === artworkId);
+    const entries = latest.entries.filter((e) => e.id !== artworkId);
+    const memos = { ...latest.memos };
+    delete memos[artworkId];
+    const revisits = { ...latest.revisits };
+    delete revisits[artworkId];
+    const resurfaces = latest.resurfaces ? { ...latest.resurfaces } : undefined;
+    if (resurfaces) delete resurfaces[artworkId];
+    const pins = latest.pins ? { ...latest.pins } : undefined;
+    if (pins) delete pins[artworkId];
+    const stories = latest.stories ? { ...latest.stories } : undefined;
+    if (stories) delete stories[artworkId];
+    const deletedSeedIds = isSeed
+      ? Array.from(new Set([...(latest.deletedSeedIds ?? []), artworkId]))
+      : latest.deletedSeedIds;
+
+    return {
+      next: {
+        entries,
+        memos,
+        revisits,
+        ...(resurfaces && Object.keys(resurfaces).length > 0 ? { resurfaces } : {}),
+        ...(pins && Object.keys(pins).length > 0 ? { pins } : {}),
+        ...(stories && Object.keys(stories).length > 0 ? { stories } : {}),
+        ...(deletedSeedIds && deletedSeedIds.length > 0 ? { deletedSeedIds } : {}),
+      },
+      result: undefined,
+    };
+  });
+  if (backend === "idb") {
+    await withStorageLock(() => reconcileOrphanedMediaLocked({ ignoreGraceWindow: true }).catch(() => []));
+  }
 }
 
 /** Advance/dismiss the spaced-repetition resurfacing reminder for a piece. */
@@ -560,6 +664,19 @@ function bytesToBase64(bytes: Uint8Array): string {
   return btoa(binary);
 }
 
+function tokenizeStoryBlocks(blocks: StoryBlock[] | undefined, tok: (val: string) => string): StoryBlock[] | undefined {
+  if (!blocks) return undefined;
+  return blocks.map((b) => {
+    if (b.type === "media-stack" || b.type === "media-strip") {
+      return { ...b, items: b.items.map((item) => ({ ...item, src: tok(item.src) })) };
+    }
+    if (b.type === "audio") {
+      return { ...b, audioUrl: tok(b.audioUrl) };
+    }
+    return b;
+  });
+}
+
 function replaceMediaRefsWithTokens(
   source: StoredState,
 ): { tokenized: StoredState; tokens: Map<string, string> } {
@@ -587,6 +704,7 @@ function replaceMediaRefsWithTokens(
       audioUrl: e.audioUrl ? tok(e.audioUrl) : null,
       ...(e.revisitMemos ? { revisitMemos: e.revisitMemos.map((r) => ({ ...r, audioUrl: tok(r.audioUrl) })) } : {}),
       ...(e.voicePins ? { voicePins: e.voicePins.map((p) => ({ ...p, audioUrl: tok(p.audioUrl) })) } : {}),
+      ...(e.storyBlocks ? { storyBlocks: tokenizeStoryBlocks(e.storyBlocks, tok) } : {}),
     };
   });
 
@@ -608,6 +726,14 @@ function replaceMediaRefsWithTokens(
     }
   }
 
+  let stories: Record<string, StoryBlock[]> | undefined;
+  if (source.stories) {
+    stories = {};
+    for (const [id, blocks] of Object.entries(source.stories)) {
+      stories[id] = tokenizeStoryBlocks(blocks, tok) ?? blocks;
+    }
+  }
+
   return {
     tokenized: {
       entries,
@@ -615,6 +741,8 @@ function replaceMediaRefsWithTokens(
       revisits,
       ...(source.resurfaces ? { resurfaces: source.resurfaces } : {}),
       ...(pins ? { pins } : {}),
+      ...(stories ? { stories } : {}),
+      ...(source.deletedSeedIds ? { deletedSeedIds: source.deletedSeedIds } : {}),
     },
     tokens,
   };
