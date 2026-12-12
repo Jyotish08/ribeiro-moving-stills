@@ -57,13 +57,12 @@ export default function Drift() {
       <div className="container-wide py-16 md:py-24 space-y-20 md:space-y-28">
         {/* Page Header */}
         <header className="space-y-6 max-w-3xl animate-fade-in-up">
-          <p className="text-label">Editorial Reflection</p>
-          <h1 className="font-display text-4xl sm:text-6xl md:text-7xl font-bold tracking-tight text-foreground">
-            Drift
+          <p className="text-xs text-muted-foreground">Reflections</p>
+          <h1 className="text-display text-foreground">
+            How thinking shifted
           </h1>
-          <p className="font-serif text-lg md:text-2xl text-muted-foreground leading-relaxed">
-            A quiet listen back to early conviction beside where the work arrived.
-            Tracking how certainty, craft standards, and creative instincts shifted across chapters.
+          <p className="text-base md:text-lg text-muted-foreground leading-relaxed">
+            Listening back to early conviction beside where the work arrived.
           </p>
         </header>
 
@@ -215,9 +214,11 @@ export default function Drift() {
                         </span>
                       </div>
 
-                      <blockquote className="font-serif text-base md:text-lg italic text-foreground leading-relaxed min-h-[4rem] border-l-2 border-separator pl-4 py-1">
-                        “{piece.initialDriveNote}”
-                      </blockquote>
+                      {piece.initialDriveNote?.trim() && (
+                        <blockquote className="text-base md:text-lg text-foreground/90 leading-relaxed min-h-[3rem] border-l border-[var(--ara-hairline-hi)] pl-4 py-1">
+                          “{piece.initialDriveNote.trim()}”
+                        </blockquote>
+                      )}
 
                       <VoiceMemoPlayer
                         seed={`${piece.id}-then`}
@@ -318,9 +319,11 @@ export default function Drift() {
                       </p>
                     )}
 
-                    <blockquote className="font-serif text-sm italic text-muted-foreground line-clamp-3">
-                      “{capsule.initialDriveNote}”
-                    </blockquote>
+                    {capsule.initialDriveNote?.trim() && (
+                      <blockquote className="text-sm text-muted-foreground line-clamp-3">
+                        “{capsule.initialDriveNote.trim()}”
+                      </blockquote>
+                    )}
                   </div>
 
                   <div className="space-y-3 pt-4 border-t border-separator/60">

@@ -18,11 +18,11 @@ import PublicPiece from "./pages/PublicPiece";
 import PublicRoom from "./pages/PublicRoom";
 import LogsIndex from "./pages/LogsIndex";
 import LogDetail from "./pages/LogDetail";
+import Exhibit from "./pages/Exhibit";
 import { AudioQueueProvider } from "./context/AudioQueueContext";
 import { AuthProvider } from "./context/AuthContext";
 import { AuthDialog } from "./components/AuthDialog";
 import { MemoQueuePlayer } from "./components/MemoQueuePlayer";
-import { CustomCursor } from "./components/CustomCursor";
 
 const queryClient = new QueryClient();
 
@@ -50,11 +50,11 @@ const App = () => (
             <Route path="/s/room/:slug" element={<PublicRoom />} />
             <Route path="/logs" element={<LogsIndex />} />
             <Route path="/logs/:slug" element={<LogDetail />} />
+            <Route path="/exhibit" element={<Exhibit />} />
             <Route path="*" element={<NotFound />} />
           </Routes>
           <AuthDialog />
           <MemoQueuePlayer />
-          <CustomCursor />
           </AudioQueueProvider>
           </AuthProvider>
         </BrowserRouter>

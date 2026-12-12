@@ -51,12 +51,12 @@ const DIMENSIONS: FilterDimension[] = ["medium", "era", "emotion"];
 
 const pill = (active: boolean) =>
   cn(
-    "min-h-[44px] shrink-0 text-[10px] md:text-xs uppercase tracking-widest px-3.5 py-2 border transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-    active ? "bg-foreground text-background border-foreground" : "border-separator text-muted-foreground hover:text-foreground hover:border-foreground/40",
+    "min-h-[38px] shrink-0 text-xs px-3 py-1.5 rounded-md border transition-colors duration-150 focus-visible:outline-none",
+    active ? "bg-foreground text-background border-foreground" : "border-[var(--ara-hairline)] text-muted-foreground hover:text-foreground",
   );
 
 const utilCls =
-  "inline-flex items-center gap-1.5 text-xs uppercase tracking-widest text-muted-foreground hover-highlight disabled:opacity-40 disabled:pointer-events-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+  "inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground disabled:opacity-40 disabled:pointer-events-none focus-visible:outline-none";
 
 const Work = () => {
   const artworksByDate = useArtworks();
@@ -140,19 +140,18 @@ const Work = () => {
       )}
 
       {/* Header */}
-      <section className="container-wide pt-16 md:pt-24 pb-12 md:pb-16">
-        <h1 className="font-display text-6xl md:text-8xl lg:text-9xl font-bold tracking-tight">
-          Projects
+      <section className="container-wide pt-14 md:pt-20 pb-10 md:pb-12">
+        <h1 className="text-display">
+          Archive
         </h1>
-        <div className="mt-6 flex flex-col md:flex-row md:items-end md:justify-between gap-8">
-          <p className="max-w-md text-muted-foreground">
-            AI images, AI video, paint and pixels, web and UI — each piece comes with a voice memo recorded the moment it was made.
+        <div className="mt-4 flex flex-col md:flex-row md:items-end md:justify-between gap-6">
+          <p className="max-w-md text-sm md:text-base text-muted-foreground">
+            Images, video, paint, pixels, and code — each piece paired with a voice note from when it was made.
           </p>
           <button
             type="button"
-            data-cursor="action"
             onClick={() => setNewOpen(true)}
-            className="self-start md:self-auto inline-flex items-center gap-2 bg-accent text-accent-foreground px-5 py-3 text-xs uppercase tracking-widest transition-colors duration-200 hover:bg-[#8F82FF] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+            className="self-start md:self-auto inline-flex items-center gap-2 rounded-md bg-foreground text-background px-4 py-2.5 text-xs font-medium hover:bg-foreground/90 transition-colors duration-150"
           >
             <Plus size={14} aria-hidden /> New entry
           </button>

@@ -96,10 +96,10 @@ export function AuthDialog() {
                   toast.error("Export failed", { description: (e as Error).message });
                 }
               }}
-              className="w-full rounded-none bg-accent text-accent-foreground text-xs uppercase tracking-widest py-3"
+              className="w-full rounded-md bg-foreground text-background text-xs font-medium py-3"
             >
               <Download size={14} className="mr-2" aria-hidden />
-              Export Local Archive (.JSON)
+              Export archive (.json)
             </Button>
             <Button
               type="button"

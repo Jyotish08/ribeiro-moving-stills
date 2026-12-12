@@ -107,11 +107,11 @@ export function AwaitingReflectionIndex({ items }: AwaitingReflectionIndexProps)
       aria-label="Unvisited Moments Queue"
     >
       <div className="mb-8">
-        <p className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground">
-          Zone B · Unvisited Moments Queue
+        <p className="text-xs text-muted-foreground">
+          Awaiting reflection
         </p>
-        <h2 className="font-display text-xl md:text-2xl font-bold tracking-tight mt-1 text-foreground">
-          Artifacts Awaiting Reflection
+        <h2 className="font-display text-xl md:text-2xl font-medium tracking-tight mt-1 text-foreground">
+          Unvisited pieces
         </h2>
       </div>
 
@@ -194,7 +194,7 @@ export function AwaitingReflectionIndex({ items }: AwaitingReflectionIndexProps)
                         aria-hidden="true"
                         className="pointer-events-none absolute inset-0 z-0 origin-left scale-x-0 bg-foreground transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-x-100 group-focus-visible:scale-x-100"
                       />
-                      <span className="relative z-10">OPEN &amp; RECORD REFLECTION →</span>
+                      <span className="relative z-10">Open &amp; record reflection →</span>
                     </Link>
                   </div>
                 </div>
@@ -234,8 +234,8 @@ export function AwaitingReflectionIndex({ items }: AwaitingReflectionIndexProps)
                 </p>
               )}
 
-              <p className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground pt-1 border-t border-separator">
-                CLICK TO OPEN &amp; RECORD REFLECTION →
+              <p className="font-mono text-[10px] text-muted-foreground pt-1 border-t border-separator">
+                Click to open and record a reflection →
               </p>
             </div>
           )}

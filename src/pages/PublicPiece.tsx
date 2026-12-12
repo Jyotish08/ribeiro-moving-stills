@@ -6,6 +6,7 @@ import { MediaPreview } from "@/components/MediaPreview";
 import { MediumBadge } from "@/components/MediumBadge";
 import { VoiceMemoPlayer } from "@/components/VoiceMemoPlayer";
 import { RevisitTimeline } from "@/components/RevisitTimeline";
+import { StoryModeEditor } from "@/components/StoryModeEditor";
 import { AiRecipeDrawer, hasRecipe } from "@/components/AiRecipeDrawer";
 import { MEDIUM_LABELS, formatArtworkDate } from "@/data/artworks";
 import { fetchPublicArtwork, type PublishedArtworkRecord } from "@/lib/publish";
@@ -169,7 +170,7 @@ export default function PublicPiece() {
         </>
       )}
 
-      <section className="container-wide pb-24 space-y-4">
+      <section className="container-wide pb-24 space-y-12">
         <MediaPreview
           preview={artwork.mediaPreview}
           liveUrl={artwork.medium === "web-ui" ? artwork.liveUrl : undefined}
@@ -177,6 +178,9 @@ export default function PublicPiece() {
           pins={artwork.voicePins ?? []}
           hidePins={isBlindHidden}
         />
+        {!isBlindHidden && artwork.storyBlocks && artwork.storyBlocks.length > 0 && (
+          <StoryModeEditor blocks={artwork.storyBlocks} readOnly />
+        )}
         {!isBlindHidden && externalVideoUrl && (
           <a
             href={externalVideoUrl}
