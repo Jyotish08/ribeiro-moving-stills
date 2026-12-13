@@ -1,293 +1,246 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
+import OpenAI from "openai";
+import { createParser, generateSystemPrompt, type LibrarySpec, type ParseResult } from "@openuidev/lang-core";
+import openuiSpec from "../src/lib/openui.spec.json";
+import { exhibitPromptOptions } from "../src/lib/prompt-options";
+import {
+  buildDeterministicOpenUIProgram,
+  sanitizeExhibitCopy,
+  type CompactExhibitItem,
+} from "../src/lib/exhibitRegistry";
 
-export interface CompactExhibitArtifact {
-  id: string;
-  title: string;
-  tags: string[];
-  era: string;
-  thought: string;
-  hasAudio: boolean;
-  mediaUrl?: string;
-  waveformPeaks?: number[];
-  links?: Array<{ url: string; title: string; domain: string; platform?: string }>;
-}
+const MAX_BODY_BYTES = 128 * 1024;
+const GATEWAY_BASE_URL = "https://api.thesys.dev/v1";
+const AUTOFIX_BASE_URL = "https://api.thesys.dev/v1/autofix";
+const DEFAULT_GATEWAY_MODEL = "google/gemini-3.6-flash-free";
 
-export type ExhibitBlock =
-  | { type: "ExhibitionHeader"; title: string; note: string }
-  | { type: "ArtifactGrid"; artifactIds: string[] }
-  | { type: "VoiceSpotlight"; artifactId: string; quote?: string }
-  | {
-      type: "MilestoneRow";
-      items: Array<{ url: string; title: string; domain: string; platform?: string }>;
-    };
-
-export interface ExhibitResponse {
-  source: "openui" | "fallback";
-  blocks: ExhibitBlock[];
-}
-
-const BANNED_WORDS = [
-  "tapestry",
-  "curated journey",
-  "unleash",
-  "elevate",
-  "seamless",
-  "breakthroughs",
-  "dive into",
-];
-
-const SYSTEM_PROMPT = `You arrange a quiet personal exhibition from the user's artifacts.
-Return ONLY valid JSON matching:
-{
-  "blocks": [
-    { "type": "ExhibitionHeader", "title": "Short editorial title", "note": "One calm sentence from a human curator." },
-    { "type": "VoiceSpotlight", "artifactId": "<existing id>", "quote": "<optional short line>" },
-    { "type": "ArtifactGrid", "artifactIds": ["<existing id>", ...] },
-    { "type": "MilestoneRow", "items": [{ "url": "...", "title": "...", "domain": "...", "platform": "..." }] }
-  ]
-}
-Rules:
-- Use ONLY these 4 component types: ExhibitionHeader, ArtifactGrid, VoiceSpotlight, MilestoneRow.
-- Never invent artifact IDs or URLs; only use IDs and links present in the supplied artifacts.
-- Write like a quiet, honest person.
-- Strictly forbid exclamation marks (!) and these words/phrases: tapestry, curated journey, unleash, elevate, seamless, breakthroughs, dive into.
-- Keep copy concise and calm.`;
-
-function sendJson(res: ServerResponse, status: number, body: unknown) {
+function sendText(res: ServerResponse, status: number, text: string, source: string) {
   res.statusCode = status;
-  res.setHeader("Content-Type", "application/json; charset=utf-8");
+  res.setHeader("Content-Type", "text/plain; charset=utf-8");
   res.setHeader("Cache-Control", "no-store");
-  res.end(JSON.stringify(body));
+  res.setHeader("X-OpenUI-Source", source);
+  res.end(text);
 }
 
-function sanitizeCopy(text: string): string {
-  let clean = text.replace(/!/g, ".");
-  for (const word of BANNED_WORDS) {
-    clean = clean.replace(new RegExp(word, "gi"), "");
-  }
-  return clean.replace(/\s{2,}/g, " ").trim();
+function isValidOpenUIProgram(result: ParseResult): boolean {
+  return (
+    !result.meta.incomplete &&
+    result.meta.errors.length === 0 &&
+    result.meta.unresolved.length === 0 &&
+    result.meta.orphaned.length === 0 &&
+    result.root !== null
+  );
 }
 
-export function buildFallbackExhibit(prompt: string, items: CompactExhibitArtifact[]): ExhibitBlock[] {
-  const q = prompt.trim().toLowerCase();
-
-  let matched = items;
-  let title = "Selected studies";
-  let note = "A quiet arrangement drawn from recent work and voice notes.";
-
-  if (q.includes("system") || q.includes("code") || q.includes("build")) {
-    title = "Systems and code";
-    note = "Interfaces, prototypes, and working notes kept close to when they ran.";
-    const filtered = items.filter((i) =>
-      [i.title, i.era, i.thought, ...i.tags].join(" ").toLowerCase().match(/code|web|ui|os|system|react|build|moodboard/),
-    );
-    if (filtered.length > 0) matched = filtered;
-  } else if (q.includes("visual") || q.includes("sketch") || q.includes("image") || q.includes("paint")) {
-    title = "Visual studies and sketches";
-    note = "Frames, paint, and unfinished optical experiments.";
-    const filtered = items.filter((i) =>
-      [i.title, i.era, i.thought, ...i.tags].join(" ").toLowerCase().match(/image|video|paint|tarot|flower|static|visual|sketch/),
-    );
-    if (filtered.length > 0) matched = filtered;
-  } else if (q.includes("evolv") || q.includes("think") || q.includes("drift") || q.includes("revisit")) {
-    title = "How the thinking shifted";
-    note = "Pieces where an early voice note stayed beside what followed.";
-    const filtered = items.filter((i) => i.hasAudio);
-    if (filtered.length > 0) matched = filtered;
-  } else if (q.includes("late") || q.includes("night") || q.includes("spark")) {
-    title = "Late-night sparks";
-    note = "Notes recorded past midnight before daylight edited them.";
-    const filtered = items.filter((i) =>
-      [i.title, i.era, i.thought, ...i.tags].join(" ").toLowerCase().match(/night|2am|spark|sleep|wire|small hours/),
-    );
-    if (filtered.length > 0) matched = filtered;
-  } else if (q) {
-    const terms = q.split(/\s+/).filter((t) => t.length > 2);
-    if (terms.length > 0) {
-      const filtered = items.filter((i) => {
-        const hay = [i.title, i.era, i.thought, ...i.tags].join(" ").toLowerCase();
-        return terms.some((t) => hay.includes(t));
-      });
-      if (filtered.length > 0) matched = filtered;
-    }
-    title = prompt.trim().slice(0, 64);
-    note = "Filtered directly from the public pieces on hand.";
-  }
-
-  const blocks: ExhibitBlock[] = [
-    {
-      type: "ExhibitionHeader",
-      title: sanitizeCopy(title),
-      note: sanitizeCopy(note),
-    },
-  ];
-
-  const voiceCandidate = matched.find((i) => i.hasAudio) ?? items.find((i) => i.hasAudio);
-  if (voiceCandidate) {
-    blocks.push({
-      type: "VoiceSpotlight",
-      artifactId: voiceCandidate.id,
-      quote: voiceCandidate.thought ? sanitizeCopy(voiceCandidate.thought) : undefined,
-    });
-  }
-
-  if (matched.length > 0) {
-    blocks.push({
-      type: "ArtifactGrid",
-      artifactIds: matched.map((m) => m.id),
-    });
-  }
-
-  const allLinks = matched.flatMap((m) => m.links ?? []);
-  if (allLinks.length > 0) {
-    blocks.push({
-      type: "MilestoneRow",
-      items: allLinks.slice(0, 6),
-    });
-  }
-
-  return blocks;
+function stripBannedOutput(program: string): string {
+  // Keep OpenUI Lang syntax intact while sanitizing exclamation marks inside string literals
+  return sanitizeExhibitCopy(program.replace(/\r\n/g, "\n"));
 }
 
-function validateBlocks(raw: unknown, items: CompactExhibitArtifact[]): ExhibitBlock[] | null {
-  if (!raw || typeof raw !== "object") return null;
-  const blocksRaw = (raw as { blocks?: unknown }).blocks;
-  if (!Array.isArray(blocksRaw) || blocksRaw.length === 0) return null;
-
-  const validIds = new Set(items.map((i) => i.id));
-  const out: ExhibitBlock[] = [];
-
-  for (const b of blocksRaw) {
-    if (!b || typeof b !== "object") continue;
-    const block = b as Record<string, unknown>;
-    if (block.type === "ExhibitionHeader" && typeof block.title === "string") {
-      out.push({
-        type: "ExhibitionHeader",
-        title: sanitizeCopy(block.title) || "Selected studies",
-        note: typeof block.note === "string" ? sanitizeCopy(block.note) : "",
-      });
-    } else if (block.type === "ArtifactGrid" && Array.isArray(block.artifactIds)) {
-      const ids = block.artifactIds.filter((id): id is string => typeof id === "string" && validIds.has(id));
-      if (ids.length > 0) {
-        out.push({ type: "ArtifactGrid", artifactIds: ids });
-      }
-    } else if (block.type === "VoiceSpotlight" && typeof block.artifactId === "string" && validIds.has(block.artifactId)) {
-      out.push({
-        type: "VoiceSpotlight",
-        artifactId: block.artifactId,
-        quote: typeof block.quote === "string" ? sanitizeCopy(block.quote) : undefined,
-      });
-    } else if (block.type === "MilestoneRow" && Array.isArray(block.items)) {
-      const links = block.items
-        .filter((l): l is { url: string; title: string; domain: string; platform?: string } => {
-          return Boolean(l && typeof l === "object" && typeof (l as { url?: unknown }).url === "string");
-        })
-        .map((l) => ({
-          url: l.url,
-          title: sanitizeCopy(String(l.title || l.domain || l.url)),
-          domain: String(l.domain || ""),
-          platform: typeof l.platform === "string" ? l.platform : undefined,
-        }));
-      if (links.length > 0) {
-        out.push({ type: "MilestoneRow", items: links });
-      }
-    }
-  }
-
-  return out.length > 0 ? out : null;
-}
-
-async function readJsonBody(req: IncomingMessage): Promise<Record<string, unknown>> {
+async function readLimitedJsonBody(req: IncomingMessage): Promise<Record<string, unknown>> {
   const maybeReq = req as IncomingMessage & { body?: unknown };
   if (maybeReq.body && typeof maybeReq.body === "object") {
     return maybeReq.body as Record<string, unknown>;
   }
   const chunks: Buffer[] = [];
+  let total = 0;
   for await (const chunk of req) {
-    chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+    const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+    total += buf.byteLength;
+    if (total > MAX_BODY_BYTES) {
+      throw new Error("Request body too large.");
+    }
+    chunks.push(buf);
   }
   const raw = Buffer.concat(chunks).toString("utf8");
   return raw ? (JSON.parse(raw) as Record<string, unknown>) : {};
 }
 
-export async function runExhibitQuery(
-  prompt: string,
-  items: CompactExhibitArtifact[],
-): Promise<ExhibitResponse> {
-  const apiKey = process.env.OPENUI_API_KEY || process.env.OPENAI_API_KEY;
-  const baseUrl = (process.env.OPENUI_BASE_URL || "https://api.openai.com/v1").replace(/\/+$/, "");
-  const model = process.env.OPENUI_MODEL || "gpt-4o-mini";
+function buildUserMessage(prompt: string, items: CompactExhibitItem[]): string {
+  const compactForModel = items.slice(0, 32).map((i) => ({
+    id: i.id,
+    title: i.title,
+    tags: i.tags.slice(0, 6),
+    era: i.era,
+    thought: i.thought.slice(0, 200),
+    hasAudio: i.hasAudio,
+    links: i.links?.slice(0, 4),
+  }));
 
-  if (!apiKey || items.length === 0) {
-    return { source: "fallback", blocks: buildFallbackExhibit(prompt, items) };
-  }
-
-  try {
-    const compactForModel = items.map((i) => ({
-      id: i.id,
-      title: i.title,
-      tags: i.tags,
-      era: i.era,
-      thought: i.thought.slice(0, 200),
-      hasAudio: i.hasAudio,
-      links: i.links?.slice(0, 4),
-    }));
-
-    const res = await fetch(`${baseUrl}/chat/completions`, {
-      method: "POST",
-      signal: AbortSignal.timeout(7000),
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${apiKey}`,
-      },
-      body: JSON.stringify({
-        model,
-        temperature: 0.3,
-        response_format: { type: "json_object" },
-        messages: [
-          { role: "system", content: SYSTEM_PROMPT },
-          {
-            role: "user",
-            content: JSON.stringify({ prompt: prompt || "All studies", artifacts: compactForModel }),
-          },
-        ],
-      }),
-    });
-
-    if (!res.ok) {
-      return { source: "fallback", blocks: buildFallbackExhibit(prompt, items) };
-    }
-
-    const payload = (await res.json()) as {
-      choices?: Array<{ message?: { content?: string } }>;
-    };
-    const content = payload.choices?.[0]?.message?.content;
-    if (!content) {
-      return { source: "fallback", blocks: buildFallbackExhibit(prompt, items) };
-    }
-
-    const parsed = JSON.parse(content) as unknown;
-    const validated = validateBlocks(parsed, items);
-    if (!validated) {
-      return { source: "fallback", blocks: buildFallbackExhibit(prompt, items) };
-    }
-    return { source: "openui", blocks: validated };
-  } catch {
-    return { source: "fallback", blocks: buildFallbackExhibit(prompt, items) };
-  }
+  return JSON.stringify({
+    prompt: prompt.slice(0, 400) || "All studies",
+    artifacts: compactForModel,
+  });
 }
 
 export default async function handler(req: IncomingMessage, res: ServerResponse) {
-  try {
-    const body = req.method === "POST" ? await readJsonBody(req) : {};
-    const prompt = typeof body.prompt === "string" ? body.prompt : "";
-    const items = Array.isArray(body.items) ? (body.items as CompactExhibitArtifact[]) : [];
-    const result = await runExhibitQuery(prompt, items);
-    sendJson(res, 200, result);
-  } catch {
-    sendJson(res, 200, {
-      source: "fallback",
-      blocks: buildFallbackExhibit("", []),
-    });
+  if (req.method && req.method !== "POST") {
+    sendText(res, 405, "", "error");
+    return;
   }
+
+  let prompt = "";
+  let items: CompactExhibitItem[] = [];
+
+  try {
+    const body = await readLimitedJsonBody(req);
+    prompt = typeof body.prompt === "string" ? body.prompt : "";
+    if (Array.isArray(body.items)) {
+      items = body.items.filter(
+        (x): x is CompactExhibitItem =>
+          Boolean(x && typeof x === "object" && typeof (x as { id?: unknown }).id === "string"),
+      );
+    }
+  } catch {
+    sendText(res, 400, "", "invalid");
+    return;
+  }
+
+  const fallbackProgram = buildDeterministicOpenUIProgram(prompt, items);
+  if (items.length === 0) {
+    sendText(res, 200, fallbackProgram, "fallback");
+    return;
+  }
+
+  const thesysKey = process.env.THESYS_API_KEY?.trim();
+  const openaiKey = process.env.OPENAI_API_KEY?.trim();
+  const useDirectProvider = process.env.OPENUI_DIRECT_PROVIDER === "true" && Boolean(openaiKey);
+
+  const spec = openuiSpec as unknown as LibrarySpec;
+  const parser = createParser(spec.schema, spec.root);
+  const userMessage = buildUserMessage(prompt, items);
+
+  // 1. Primary path: OpenUI Gateway (cloud: true) — validates & corrects OpenUI Lang in flight + Reliability telemetry
+  if (thesysKey && !useDirectProvider) {
+    const abortController = new AbortController();
+    req.on("close", () => abortController.abort());
+
+    try {
+      const gateway = new OpenAI({
+        apiKey: thesysKey,
+        baseURL: GATEWAY_BASE_URL,
+      });
+
+      const systemPrompt = generateSystemPrompt({
+        cloud: true,
+        library: spec,
+        promptOptions: exhibitPromptOptions,
+      });
+
+      const model = process.env.OPENUI_MODEL?.trim() || DEFAULT_GATEWAY_MODEL;
+      const completion = await gateway.chat.completions.create(
+        {
+          model,
+          temperature: 0.3,
+          messages: [
+            { role: "system", content: systemPrompt },
+            { role: "user", content: userMessage },
+          ],
+          stream: true,
+        },
+        { signal: abortController.signal },
+      );
+
+      res.statusCode = 200;
+      res.setHeader("Content-Type", "text/plain; charset=utf-8");
+      res.setHeader("Cache-Control", "no-cache");
+      res.setHeader("X-OpenUI-Source", "gateway");
+
+      let streamed = "";
+      for await (const chunk of completion) {
+        const delta = chunk.choices[0]?.delta?.content;
+        if (delta) {
+          streamed += delta;
+          res.write(delta);
+        }
+      }
+
+      if (!streamed.trim()) {
+        res.write(fallbackProgram);
+      }
+      res.end();
+      return;
+    } catch {
+      if (res.headersSent) {
+        res.end();
+        return;
+      }
+      sendText(res, 200, fallbackProgram, "fallback");
+      return;
+    }
+  }
+
+  // 2. Direct provider path with local parser validation + optional OpenUI Autofix repair
+  if (openaiKey) {
+    try {
+      const openai = new OpenAI({ apiKey: openaiKey });
+      const systemPrompt = generateSystemPrompt({
+        library: spec,
+        promptOptions: exhibitPromptOptions,
+      });
+      const model = (process.env.OPENUI_MODEL?.trim() || "gpt-4o-mini").replace(/^openai\//, "");
+
+      const completion = await openai.chat.completions.create(
+        {
+          model,
+          temperature: 0.3,
+          messages: [
+            { role: "system", content: systemPrompt },
+            { role: "user", content: userMessage },
+          ],
+        },
+        { signal: AbortSignal.timeout(7000) },
+      );
+
+      let program = completion.choices[0]?.message?.content?.trim() || "";
+      if (!program) {
+        sendText(res, 200, fallbackProgram, "fallback");
+        return;
+      }
+
+      let parsed = parser.parse(program);
+      if (!isValidOpenUIProgram(parsed) && thesysKey) {
+        // Attempt OpenUI Autofix repair when THESYS_API_KEY is available
+        const autofixClient = new OpenAI({
+          apiKey: thesysKey,
+          baseURL: AUTOFIX_BASE_URL,
+        });
+        const cloudPrompt = generateSystemPrompt({
+          cloud: true,
+          library: spec,
+          promptOptions: exhibitPromptOptions,
+        });
+        const fixed = await autofixClient.chat.completions.create(
+          {
+            model,
+            messages: [
+              { role: "system", content: cloudPrompt },
+              { role: "user", content: userMessage },
+              { role: "assistant", content: program },
+            ],
+          },
+          { signal: AbortSignal.timeout(5000) },
+        );
+        const repaired = fixed.choices[0]?.message?.content?.trim();
+        if (repaired) {
+          program = repaired;
+          parsed = parser.parse(program);
+        }
+      }
+
+      if (!isValidOpenUIProgram(parsed)) {
+        sendText(res, 200, fallbackProgram, "fallback");
+        return;
+      }
+
+      sendText(res, 200, stripBannedOutput(program), thesysKey ? "autofix" : "direct");
+      return;
+    } catch {
+      sendText(res, 200, fallbackProgram, "fallback");
+      return;
+    }
+  }
+
+  // 3. Offline / no-key silent fallback
+  sendText(res, 200, fallbackProgram, "fallback");
 }

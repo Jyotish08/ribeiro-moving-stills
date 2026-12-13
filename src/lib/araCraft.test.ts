@@ -3,7 +3,10 @@ import { artworks } from "@/data/artworks";
 import { buildArchive, EMPTY_STATE, mergeArtworks, parseArchive } from "@/data/artworkStore";
 import { formatRelativeElapsed } from "./relativeTime";
 import { detectLinkPlatform, fetchLinkMeta } from "./linkMeta";
-import { buildClientFallbackExhibit, toCompactExhibitItems } from "./exhibitRegistry";
+import { createParser, type LibrarySpec } from "@openuidev/lang-core";
+import openuiSpec from "./openui.spec.json";
+import { buildClientFallbackExhibit, buildDeterministicOpenUIProgram, toCompactExhibitItems } from "./exhibitRegistry";
+import { exhibitLibrary } from "./openui";
 import { isBlockedIp } from "../../api/link-meta";
 
 describe("relative elapsed time", () => {
@@ -69,5 +72,22 @@ describe("storyBlocks persistence & exhibit fallback", () => {
     expect(blocks.some((b) => b.type === "ExhibitionHeader")).toBe(true);
     expect(blocks.some((b) => b.type === "ArtifactGrid")).toBe(true);
     expect(JSON.stringify(blocks)).not.toMatch(/tapestry|curated journey|unleash|elevate|seamless|breakthroughs|dive into|!/i);
+  });
+
+  it("emits valid OpenUI Lang matching the generated spec and browser library", () => {
+    const spec = openuiSpec as unknown as LibrarySpec;
+    expect(spec.root).toBe(exhibitLibrary.root);
+    expect(Object.keys(spec.components).sort()).toEqual(Object.keys(exhibitLibrary.components).sort());
+
+    const items = toCompactExhibitItems(artworks);
+    const program = buildDeterministicOpenUIProgram("Systems & Code", items);
+    const parser = createParser(spec.schema, spec.root);
+    const parsed = parser.parse(program);
+
+    expect(parsed.meta.incomplete).toBe(false);
+    expect(parsed.meta.errors).toEqual([]);
+    expect(parsed.meta.unresolved).toEqual([]);
+    expect(parsed.meta.orphaned).toEqual([]);
+    expect(parsed.root?.typeName).toBe("Exhibition");
   });
 });

@@ -1,0 +1,189 @@
+{
+  "root": "Exhibition",
+  "components": {
+    "Exhibition": {
+      "signature": "Exhibition(children: (ExhibitionHeader | VoiceSpotlight | ArtifactGrid | MilestoneRow)[])",
+      "description": "Root container arranging exhibition sections vertically."
+    },
+    "ExhibitionHeader": {
+      "signature": "ExhibitionHeader(title: string, note: string)",
+      "description": "Editorial exhibition title and a quiet one-line curatorial note."
+    },
+    "VoiceSpotlight": {
+      "signature": "VoiceSpotlight(artifactId: string, quote?: string)",
+      "description": "Highlights one artifact's original voice memo and pull-quote."
+    },
+    "ArtifactGrid": {
+      "signature": "ArtifactGrid(artifactIds: string[])",
+      "description": "Uniform 4:3 grid of curated artifacts referenced by their exact IDs."
+    },
+    "MilestoneRow": {
+      "signature": "MilestoneRow(items: MilestoneItem[])",
+      "description": "Horizontal row of milestone link pills."
+    },
+    "MilestoneItem": {
+      "signature": "MilestoneItem(url: string, title: string, domain: string, platform?: string)",
+      "description": "Single milestone link pill item."
+    }
+  },
+  "schema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "Exhibition": {
+        "$ref": "#/$defs/Exhibition"
+      },
+      "ExhibitionHeader": {
+        "$ref": "#/$defs/ExhibitionHeader"
+      },
+      "VoiceSpotlight": {
+        "$ref": "#/$defs/VoiceSpotlight"
+      },
+      "ArtifactGrid": {
+        "$ref": "#/$defs/ArtifactGrid"
+      },
+      "MilestoneRow": {
+        "$ref": "#/$defs/MilestoneRow"
+      },
+      "MilestoneItem": {
+        "$ref": "#/$defs/MilestoneItem"
+      }
+    },
+    "required": [
+      "Exhibition",
+      "ExhibitionHeader",
+      "VoiceSpotlight",
+      "ArtifactGrid",
+      "MilestoneRow",
+      "MilestoneItem"
+    ],
+    "additionalProperties": false,
+    "$defs": {
+      "Exhibition": {
+        "type": "object",
+        "properties": {
+          "children": {
+            "type": "array",
+            "items": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/ExhibitionHeader"
+                },
+                {
+                  "$ref": "#/$defs/VoiceSpotlight"
+                },
+                {
+                  "$ref": "#/$defs/ArtifactGrid"
+                },
+                {
+                  "$ref": "#/$defs/MilestoneRow"
+                }
+              ]
+            }
+          }
+        },
+        "required": [
+          "children"
+        ],
+        "additionalProperties": false,
+        "id": "Exhibition",
+        "description": "Root container arranging exhibition sections vertically."
+      },
+      "ExhibitionHeader": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "note"
+        ],
+        "additionalProperties": false,
+        "id": "ExhibitionHeader",
+        "description": "Editorial exhibition title and a quiet one-line curatorial note."
+      },
+      "VoiceSpotlight": {
+        "type": "object",
+        "properties": {
+          "artifactId": {
+            "type": "string"
+          },
+          "quote": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "artifactId"
+        ],
+        "additionalProperties": false,
+        "id": "VoiceSpotlight",
+        "description": "Highlights one artifact's original voice memo and pull-quote."
+      },
+      "ArtifactGrid": {
+        "type": "object",
+        "properties": {
+          "artifactIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "artifactIds"
+        ],
+        "additionalProperties": false,
+        "id": "ArtifactGrid",
+        "description": "Uniform 4:3 grid of curated artifacts referenced by their exact IDs."
+      },
+      "MilestoneRow": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/MilestoneItem"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "additionalProperties": false,
+        "id": "MilestoneRow",
+        "description": "Horizontal row of milestone link pills."
+      },
+      "MilestoneItem": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "domain": {
+            "type": "string"
+          },
+          "platform": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "url",
+          "title",
+          "domain"
+        ],
+        "additionalProperties": false,
+        "id": "MilestoneItem",
+        "description": "Single milestone link pill item."
+      }
+    }
+  },
+  "id": "ara-exhibit"
+}
