@@ -1,7 +1,7 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import OpenAI from "openai";
 import { createParser, generateSystemPrompt, type LibrarySpec, type ParseResult } from "@openuidev/lang-core";
-import openuiSpec from "../src/lib/openui.spec.json";
+import openuiSpec from "../src/lib/openui.spec.json" with { type: "json" };
 import { exhibitPromptOptions } from "../src/lib/prompt-options";
 import {
   buildDeterministicOpenUIProgram,
