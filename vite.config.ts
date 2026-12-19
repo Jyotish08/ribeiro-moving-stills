@@ -35,10 +35,27 @@ export default defineConfig(({ mode }) => {
     }
   }
 
+  const mcpTarget = env.ARA_MCP_URL || `http://127.0.0.1:${env.ARA_MCP_PORT || "3333"}`;
+
   return {
     server: {
       host: "::",
       port: 8080,
+      proxy: {
+        "/api/memory-health": {
+          target: mcpTarget,
+          changeOrigin: true,
+          rewrite: () => "/health",
+        },
+        "/api/memory": {
+          target: mcpTarget,
+          changeOrigin: true,
+        },
+        "/api/v2": {
+          target: mcpTarget,
+          changeOrigin: true,
+        },
+      },
     },
     plugins: [react(), araDevApiPlugin(), mode === "development" && componentTagger()].filter(Boolean),
     resolve: {

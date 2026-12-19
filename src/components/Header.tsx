@@ -3,6 +3,7 @@ import { Link, useLocation } from "react-router-dom";
 import { Globe, Menu, Moon, Sun, X } from "lucide-react";
 import { useTheme } from "next-themes";
 import { useAuth } from "@/context/AuthContext";
+import { GoogleAuthMenu } from "@/components/GoogleAuthMenu";
 import { useArtworks } from "@/data/artworkStore";
 import { isCloudMirrorConfigured } from "@/lib/supabase";
 import { cn } from "@/lib/utils";
@@ -25,7 +26,9 @@ export function Header({ revealMode: _revealMode = false }: HeaderProps) {
 
   const navItems = [
     { label: "Wall", path: "/" },
+    { label: "Workspace", path: "/workspace" },
     { label: "Archive", path: "/work" },
+    { label: "Contexts", path: "/contexts" },
     { label: "Reflections", path: "/drift" },
     { label: "Profile", path: "/about" },
     { label: "Logs", path: "/logs" },
@@ -84,6 +87,8 @@ export function Header({ revealMode: _revealMode = false }: HeaderProps) {
 
           {/* Right: Quiet studio status & theme toggle */}
           <div className="hidden md:flex items-center gap-3">
+            <GoogleAuthMenu variant="header" />
+
             <button
               type="button"
               onClick={() => setAuthOpen(true)}
@@ -172,6 +177,7 @@ export function Header({ revealMode: _revealMode = false }: HeaderProps) {
             >
               {!isCloudMirrorConfigured ? "Local storage & export" : user ? "Showcase account" : "Sign in to publish"}
             </button>
+            <GoogleAuthMenu variant="mobile" onAction={() => setIsMenuOpen(false)} />
           </nav>
         </div>
       )}

@@ -1,0 +1,23 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "outDir": "./dist-mcp",
+    "rootDir": "./src",
+    "strict": true,
+    "skipLibCheck": true,
+    "esModuleInterop": true
+  },
+  "include": [
+    "src/mcp/**/*.ts",
+    "src/server/**/*.ts",
+    "src/domain/**/*.ts",
+    "src/storage/MemoryRepository.ts",
+    "src/storage/FileRepository.ts",
+    "src/lib/memory/types.ts",
+    "src/lib/memory/compiler.ts",
+    "src/lib/memory/pullback.ts",
+    "src/lib/memory/store.ts"
+  ]
+}

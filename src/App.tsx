@@ -19,8 +19,11 @@ import PublicRoom from "./pages/PublicRoom";
 import LogsIndex from "./pages/LogsIndex";
 import LogDetail from "./pages/LogDetail";
 import Exhibit from "./pages/Exhibit";
+import Contexts from "./pages/Contexts";
+import Workspace from "./pages/Workspace";
 import { AudioQueueProvider } from "./context/AudioQueueContext";
 import { AuthProvider } from "./context/AuthContext";
+import { AuthProvider as FirebaseAuthProvider } from "./lib/auth";
 import { AuthDialog } from "./components/AuthDialog";
 import { MemoQueuePlayer } from "./components/MemoQueuePlayer";
 
@@ -33,6 +36,7 @@ const App = () => (
         <Toaster />
         <Sonner />
         <BrowserRouter>
+          <FirebaseAuthProvider>
           <AuthProvider>
           <AudioQueueProvider>
           <Routes>
@@ -51,12 +55,15 @@ const App = () => (
             <Route path="/logs" element={<LogsIndex />} />
             <Route path="/logs/:slug" element={<LogDetail />} />
             <Route path="/exhibit" element={<Exhibit />} />
+            <Route path="/contexts" element={<Contexts />} />
+            <Route path="/workspace" element={<Workspace />} />
             <Route path="*" element={<NotFound />} />
           </Routes>
           <AuthDialog />
           <MemoQueuePlayer />
           </AudioQueueProvider>
           </AuthProvider>
+          </FirebaseAuthProvider>
         </BrowserRouter>
       </TooltipProvider>
     </QueryClientProvider>

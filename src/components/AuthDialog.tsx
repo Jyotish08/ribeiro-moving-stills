@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/context/AuthContext";
+import { GoogleAuthMenu } from "@/components/GoogleAuthMenu";
 import { supabase, isCloudMirrorConfigured } from "@/lib/supabase";
 import { exportArchiveBlob, todayISODate } from "@/data/artworkStore";
 import { downloadJsonFile } from "@/lib/media";
@@ -109,6 +110,7 @@ export function AuthDialog() {
             >
               Continue Locally
             </Button>
+            <GoogleAuthMenu variant="mobile" onAction={() => setAuthOpen(false)} />
           </div>
         ) : user ? (
           <div className="space-y-6 pt-2">

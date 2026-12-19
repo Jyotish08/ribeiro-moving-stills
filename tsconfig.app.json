@@ -28,5 +28,10 @@
   },
   "include": [
     "src"
+  ],
+  "exclude": [
+    "src/mcp",
+    "src/server",
+    "src/storage/FileRepository.ts"
   ]
 }

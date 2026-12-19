@@ -154,6 +154,8 @@ export interface Artwork {
   blindRevealDefault?: boolean;
   /** Editorial Story Mode blocks paired with this piece. */
   storyBlocks?: StoryBlock[];
+  /** Optional link to a Memory Context slug (non-breaking). */
+  contextSlug?: string;
 }
 
 export const artworks: Artwork[] = [
